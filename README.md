@@ -150,8 +150,12 @@ python -m pytoexe
 ```bash
 python -m build
 twine check dist/*
-twine upload dist/*
+
+# 发布到 PyPI（需要先在 pypi.org 创建 API Token）
+PYPI_API_TOKEN=pypi-xxxx bash scripts/publish.sh
 ```
+
+> 如果 PyPI 上出现 CalledSetup 错误，说明该版本号已存在，修改 `pyproject.toml` 里的 version 后重新构建即可。
 
 ## 目录结构
 
