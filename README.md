@@ -29,6 +29,14 @@ pytoexe 基于开源项目 [auto-py-to-exe](https://github.com/brentvollebregt/a
 
 ![错误弹窗](docs/screenshots/error.png)
 
+**程序属性：产品名称、版权、版本号、代码签名证书、自动分发，全部可填**
+
+![程序属性](docs/screenshots/properties.png)
+
+**高级选项：PyInstaller 全部参数均为中文名称与中文说明**
+
+![高级选项](docs/screenshots/advanced.png)
+
 ---
 
 ## 安装
