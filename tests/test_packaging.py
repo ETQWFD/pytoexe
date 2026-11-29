@@ -35,6 +35,14 @@ def test_create_env_and_status(tmp_path):
     assert status["path"] == os.path.abspath(env_dir)
 
 
+def test_split_command_windows_paths():
+    args = packaging._split_command(
+        'pyinstaller --noconfirm --name "我的 程序" "C:\\Users\\et\\main.py"', windows=True
+    )
+    assert args[-1] == r"C:\Users\et\main.py"
+    assert "我的 程序" in args
+
+
 def test_split_command():
     args = packaging._split_command('pyinstaller --noconfirm --onefile --name "我的程序" "main.py"')
     assert args[0] == "--noconfirm"

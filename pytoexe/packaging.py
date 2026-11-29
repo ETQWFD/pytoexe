@@ -109,8 +109,23 @@ def will_packaging_overwrite_existing(file_path: str, manual_name: Optional[str]
     return no_extension in names
 
 
-def _split_command(command: str) -> List[str]:
-    args = shlex.split(command or "")
+def _split_command(command: str, windows: Optional[bool] = None) -> List[str]:
+    """拆分命令行。Windows 下不能用 POSIX 规则，否则路径里的反斜杠会被吃掉。"""
+    if not command:
+        return []
+
+    if windows is None:
+        windows = os.name == "nt"
+
+    if windows:
+        args = shlex.split(command, posix=False)
+        args = [
+            token[1:-1] if len(token) >= 2 and token[0] == token[-1] and token[0] in ("\"", "'") else token
+            for token in args
+        ]
+    else:
+        args = shlex.split(command)
+
     if args and os.path.basename(args[0]).lower().startswith("pyinstaller"):
         args = args[1:]
     return args
