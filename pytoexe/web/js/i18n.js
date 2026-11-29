@@ -27,11 +27,11 @@ const TRANSLATIONS = {
   'nonDom.alert.overwritePreviousOutput': '输出目录里已经存在同名程序，继续打包会覆盖它，是否继续？',
 
   'build.stage.environment': '准备虚拟打包环境',
-  'build.stage.pyinstaller': '检查 PyInstaller',
+  'build.stage.pexe': '准备内置引擎 pexe',
   'build.stage.analysis': '检测项目依赖',
   'build.stage.sync': '同步依赖（安装缺失 / 清理冲突）',
   'build.stage.properties': '生成程序属性',
-  'build.stage.build': '调用 PyInstaller 打包',
+  'build.stage.build': '调用内置引擎 pexe 打包',
   'build.stage.package': '整理打包产物',
   'build.stage.sign': '代码签名',
   'build.stage.distribute': '生成分发文件',

@@ -82,7 +82,7 @@ const renderResultCard = (result) => {
     _row('文件大小', result.size) +
     _row('打包用时', `${result.duration} 秒`) +
     _row('打包环境', env.mode === 'venv' ? '内置虚拟环境' : '当前 Python 环境') +
-    _row('PyInstaller', env.pyinstaller) +
+    _row('内置引擎 pexe', env.pyinstaller) +
     _row('新增安装依赖', (sync.installed || []).length) +
     _row('修正版本', (sync.reinstalled || []).length) +
     _row('清理冲突包', (sync.removed || []).length) +

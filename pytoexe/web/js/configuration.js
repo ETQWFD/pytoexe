@@ -1,5 +1,5 @@
 /*
- * 配置读取：把界面状态转换成 PyInstaller 命令 / JSON 配置
+ * 配置读取：把界面状态转换成内置引擎 pexe 的命令 / JSON 配置
  */
 
 const configurationGetters = [];
@@ -76,7 +76,7 @@ const getCurrentCommand = async () => {
   const entryScript = entryScriptConfig === undefined ? '' : entryScriptConfig.value;
   const manual = getNonPyinstallerConfiguration().manualArguments;
 
-  return `pyinstaller ${optionsAndValues.join(' ')} ${manual} "${entryScript}"`.replace(/\s+/g, ' ');
+  return `pexe ${optionsAndValues.join(' ')} ${manual} "${entryScript}"`.replace(/\s+/g, ' ');
 };
 
 const updateCurrentCommandDisplay = async () => {
@@ -85,5 +85,5 @@ const updateCurrentCommandDisplay = async () => {
 };
 
 const isCommandDefault = async () => {
-  return (await getCurrentCommand()).trim() === 'pyinstaller --noconfirm --onedir --console ""';
+  return (await getCurrentCommand()).trim() === 'pexe --noconfirm --onedir --console ""';
 };

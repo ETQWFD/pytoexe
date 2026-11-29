@@ -68,17 +68,17 @@ const advancedSections = [
   },
 ];
 
-/** PyInstaller 参数的中文名称与说明 */
+/** 内置引擎 pexe 参数的中文名称与说明 */
 const pyinstallerZh = {
   name: { label: '程序名称', help: '生成的可执行文件名称，默认与脚本同名。' },
   contents_directory: { label: '依赖目录名', help: '单目录打包时，存放依赖的文件夹名称（默认 _internal）。' },
   upx_dir: { label: 'UPX 目录', help: 'UPX 压缩工具所在目录；留空则使用系统 PATH 中的 upx。' },
   clean_build: { label: '清理缓存后打包', help: '打包前删除缓存与临时文件，避免旧缓存导致的奇怪问题。' },
-  loglevel: { label: '日志等级', help: '控制 PyInstaller 输出的日志详细程度。' },
+  loglevel: { label: '日志等级', help: '控制打包引擎输出的日志详细程度。' },
   binaries: { label: '附加二进制', help: '把额外的 .dll/.so 等二进制文件一起打包，需填写 源路径:目标路径。' },
   datas: { label: '附加数据', help: '把图片、配置、模型等数据文件一起打包，需填写 源路径:目标路径。' },
   pathex: { label: '模块搜索路径', help: '额外的 import 搜索路径，适合项目里有自定义包结构的场景。' },
-  hiddenimports: { label: '隐藏导入', help: 'PyInstaller 自动分析漏掉的模块，在这里手动补上（最常用的修复手段）。' },
+  hiddenimports: { label: '隐藏导入', help: '打包引擎自动分析漏掉的模块，在这里手动补上（最常用的修复手段）。' },
   collect_submodules: { label: '收集子模块', help: '强制收集某个包的全部子模块。' },
   collect_data: { label: '收集数据文件', help: '收集某个包内部的非代码数据文件。' },
   collect_binaries: { label: '收集二进制', help: '收集某个包内部的动态库文件。' },
@@ -87,7 +87,7 @@ const pyinstallerZh = {
   recursive_copy_metadata: { label: '递归复制元数据', help: '连同依赖包的元数据一起复制。' },
   splash: { label: '启动画面', help: '为程序加一个启动时的图片（仅 Windows/Linux）。' },
   splash_center: { label: '启动画面居中', help: '让启动画面显示在屏幕中央。' },
-  hookspath: { label: '额外 Hook 目录', help: '自定义 PyInstaller hook 的目录。' },
+  hookspath: { label: '额外 Hook 目录', help: '自定义打包 hook 的目录。' },
   runtime_hooks: { label: '运行时 Hook', help: '程序启动时执行的 Python 脚本，可在打包后的环境里做初始化。' },
   excludes: { label: '排除模块', help: '不打包的模块，可显著减小体积（例如 tkinter、test）。' },
   key: { label: '加密密钥', help: '用指定密钥加密 Python 字节码（仅部分平台有效）。' },
@@ -98,7 +98,7 @@ const pyinstallerZh = {
   noupx: { label: '不使用 UPX', help: '关闭 UPX 压缩，可避免部分杀毒软件误报。' },
   upx_exclude: { label: '不压缩的文件', help: '指定不参与 UPX 压缩的文件名模式。' },
   hide_console: { label: '隐藏控制台方式', help: 'Windows 下隐藏控制台的具体方式（hide / minimize / close）。' },
-  disable_windowed_traceback: { label: '关闭窗口模式报错框', help: '窗口模式下程序异常时不弹出 PyInstaller 的报错窗口。' },
+  disable_windowed_traceback: { label: '关闭窗口模式报错框', help: '窗口模式下程序异常时不弹出打包引擎的报错窗口。' },
   version_file: { label: '版本信息文件', help: '包含产品名称、版权、版本号的资源文件（Windows）。' },
   manifest: { label: '清单文件', help: '嵌入自定义的 Windows 清单（UAC、高 DPI 等）。' },
   embed_manifest: { label: '嵌入清单', help: '把清单直接写进 exe 资源。' },

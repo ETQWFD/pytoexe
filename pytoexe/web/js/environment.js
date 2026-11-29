@@ -43,14 +43,14 @@ const renderEnvStatus = (status) => {
     node.innerHTML =
       '<span class="status-badge status-warn">环境未创建</span>' +
       `<span class="status-item">目录：${escapeHtml((status && status.path) || '')}</span>` +
-      '<span class="status-item">选择脚本或压缩包后会自动创建并安装 PyInstaller。</span>';
+      '<span class="status-item">选择脚本或压缩包后会自动创建环境并准备内置引擎 pexe。</span>';
     return;
   }
 
   node.innerHTML =
     '<span class="status-badge status-ok">环境就绪（自动创建）</span>' +
     `<span class="status-item">Python ${escapeHtml(status.pythonVersion || '')}</span>` +
-    `<span class="status-item">PyInstaller ${escapeHtml(status.pyinstaller || '未安装')}</span>` +
+    `<span class="status-item">内置引擎 pexe ${escapeHtml(status.pyinstaller || '未就绪')}</span>` +
     `<span class="status-item">已安装 ${status.packages} 个包</span>` +
     `<span class="status-item">占用 ${escapeHtml(status.size || '')}</span>` +
     `<span class="status-item status-path" title="${escapeHtml(status.path)}">${escapeHtml(status.path)}</span>`;

@@ -18,7 +18,7 @@ eel.init(config.FRONTEND_ASSET_FOLDER)
 
 
 def __setup_logging_ui_forwarding():
-    pyinstaller_logger = logging.getLogger("PyInstaller")
+    pyinstaller_logger = logging.getLogger("pexe")
     if not any([i.get_name() == LOGGING_HANDLER_NAME for i in pyinstaller_logger.handlers]):
         handler = logging.StreamHandler(utils.ForwardToFunctionStream(send_message_to_ui_output))
         handler.set_name(LOGGING_HANDLER_NAME)
@@ -229,7 +229,7 @@ def analyse_dependencies(script_path, env_dir=None):
 
 @eel.expose
 def prepare_environment(env_dir=None, base_python=None):
-    """创建/修复虚拟打包环境并同步 PyInstaller。"""
+    """创建/修复虚拟打包环境并准备内置打包引擎 pexe。"""
     env_dir = os.path.abspath(env_dir or config.DEFAULT_ENV_DIR)
 
     def log(message):
@@ -237,7 +237,7 @@ def prepare_environment(env_dir=None, base_python=None):
 
     try:
         env_manager.create_env(env_dir, base_python=base_python, log=log)
-        env_manager.ensure_pyinstaller(env_dir, log=log)
+        env_manager.ensure_engine(env_dir, log=log)
         log("打包环境已就绪。")
         return {"ok": True, "status": env_manager.status(env_dir)}
     except Exception as e:
@@ -338,7 +338,7 @@ def prepare_project(source_path, env_dir=None, base_python=None):
 
     try:
         env_manager.create_env(env_dir, base_python=base_python, log=log)
-        env_manager.ensure_pyinstaller(env_dir, log=log)
+        env_manager.ensure_engine(env_dir, log=log)
     except Exception as e:
         return {
             "ok": False, "ready": False, "stage": "environment",

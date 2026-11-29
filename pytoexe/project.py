@@ -1,7 +1,7 @@
 """项目来源处理：直接选择 .py，或上传包含 main.py 的 .zip 压缩包。
 
 压缩包会被安全解压到临时目录，自动定位入口 main.py，并把除 Python 源码以外的
-资源文件整理成 PyInstaller 的 --add-data 列表。
+资源文件整理成 pexe 的 --add-data 列表。
 """
 
 from __future__ import annotations

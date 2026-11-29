@@ -1,4 +1,4 @@
-"""把 PyInstaller / pip 的英文报错翻译成中文，并定位出错位置。"""
+"""把内置打包引擎 pexe / pip 的英文报错翻译成中文，并定位出错位置。"""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ def _find_location(output: str) -> Optional[Dict[str, str]]:
     pattern = re.compile(r'File "([^"]+)", line (\d+)(?:, in (.+))?')
     matches = pattern.findall(output or "")
     for path, line, func in reversed(matches):
-        if "PyInstaller" in path or "site-packages" in path or "importlib" in path:
+        if "pexe" in path or "site-packages" in path or "importlib" in path:
             continue
         return {"file": path, "line": line, "function": (func or "").strip()}
     if matches:
@@ -58,11 +58,18 @@ def diagnose(output: str, exit_code: int = 1, extra: Optional[str] = None) -> Di
             }
         )
 
+    if "unrecognized arguments" in text or "error: the following arguments are required" in text:
+        add(
+            "打包参数不被识别",
+            "内置引擎 pexe 读不懂某条打包参数，通常是高级选项里手工填了引擎不支持的写法，或者参数值里带了空格/引号。",
+            "① 到「高级」把手工追加的参数先清空，只用界面上的开关；② 参数值里带空格时用英文引号包起来；③ 重新执行一次打包看日志里的“执行的命令”一行，确认没有重复的程序名。",
+        )
+
     module = _extract_module(text)
     if module:
         add(
             "缺少 Python 模块：{}".format(module),
-            "打包时找不到模块 “{}”，通常是没有在打包环境里安装，或者这个模块是动态导入/局部导入，PyInstaller 没有自动发现。".format(module),
+            "打包时找不到模块 “{}”，通常是没有在打包环境里安装，或者这个模块是动态导入/局部导入，内置引擎 pexe 没有自动发现。".format(module),
             "① 在「打包环境」里安装该模块（或先用「检测依赖」功能）；② 在「高级 → 隐藏导入」里加入 {}；③ 确认脚本里没有拼写错误。".format(module),
         )
 
@@ -97,7 +104,7 @@ def diagnose(output: str, exit_code: int = 1, extra: Optional[str] = None) -> Di
     if re.search(r"RecursionError|maximum recursion depth exceeded", text):
         add(
             "递归层数超限",
-            "代码或依赖在导入阶段递归过深，PyInstaller 分析模块时触发了 Python 的递归上限。",
+            "代码或依赖在导入阶段递归过深，内置引擎 pexe 分析模块时触发了 Python 的递归上限。",
             "在「设置」里打开「提高递归上限」，然后重新打包；如果仍然报错，检查代码里是否有循环导入。",
         )
 
@@ -118,7 +125,7 @@ def diagnose(output: str, exit_code: int = 1, extra: Optional[str] = None) -> Di
     if re.search(r"pkg_resources", text):
         add(
             "缺少 pkg_resources（setuptools）",
-            "新版 setuptools 已经移除了 pkg_resources，部分 PyInstaller 钩子和老库仍然依赖它。",
+            "新版 setuptools 已经移除了 pkg_resources，部分打包钩子和老库仍然依赖它。",
             "pytoexe 会自动安装 setuptools<81；也可以手动执行：pip install \"setuptools<81\"。",
         )
 
@@ -153,7 +160,7 @@ def diagnose(output: str, exit_code: int = 1, extra: Optional[str] = None) -> Di
     if not issues:
         add(
             "打包失败",
-            "PyInstaller 返回了非零退出码，日志里没有匹配到已知的错误类型。",
+            "打包引擎 pexe 返回了非零退出码，日志里没有匹配到已知的错误类型。",
             "把下面的原始日志发出来即可定位；常见原因是依赖缺失、路径含中文/空格、杀毒软件拦截或 Python 位数不匹配。",
         )
 

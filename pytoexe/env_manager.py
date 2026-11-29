@@ -1,4 +1,4 @@
-"""内置虚拟打包环境：创建 venv、安装 PyInstaller、同步与清理依赖。"""
+"""内置虚拟打包环境：创建 venv、准备内置打包引擎 pexe、同步与清理依赖。"""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ import subprocess
 import sys
 from typing import Callable, Dict, Iterable, List, Optional
 
+from . import engine
+
 LogFn = Callable[[str], None]
 
 
@@ -18,7 +20,7 @@ class EnvironmentError_(RuntimeError):
     """虚拟环境操作失败。"""
 
 
-PROTECTED = {"pip", "setuptools", "wheel", "pyinstaller", "pyinstaller-hooks-contrib", "pytoexe"}
+PROTECTED = {"pip", "setuptools", "wheel", "pyinstaller", "pyinstaller-hooks-contrib", "pytoexe", "pexe"}
 
 
 def _log(log: Optional[LogFn], message: str):
@@ -89,6 +91,7 @@ def run_in_env(
     log: Optional[LogFn] = None,
     timeout: int = 1800,
     cwd: Optional[str] = None,
+    python_path: Optional[str] = None,
 ) -> tuple:
     """在虚拟环境中执行命令，实时把输出转发到界面。"""
     python = env_python(env_dir)
@@ -98,6 +101,8 @@ def run_in_env(
     env = os.environ.copy()
     env.pop("PYTHONHOME", None)
     env.pop("PYTHONPATH", None)
+    if python_path:
+        env["PYTHONPATH"] = python_path
     env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUNBUFFERED"] = "1"
@@ -173,44 +178,40 @@ def pip_uninstall(env_dir: str, names: Iterable[str], log: Optional[LogFn] = Non
     return run_in_env(env_dir, ["-m", "pip", "uninstall", "-y"] + names, log=log, timeout=600)
 
 
-def ensure_pyinstaller(env_dir: str, log: Optional[LogFn] = None) -> str:
-    """确保虚拟环境里有可用的 PyInstaller，返回版本号。"""
+def ensure_engine(env_dir: str, log: Optional[LogFn] = None) -> str:
+    """确认内置打包引擎 pexe 能在虚拟环境里跑起来，返回引擎版本号。
+
+    pexe 随 pytoexe 一起安装，不需要 pip 安装 PyInstaller；这里通过
+    PYTHONPATH 让虚拟环境的解释器导入宿主环境里的 pexe，并补齐钩子依赖。
+    """
+    version = engine.version()
+    if not version:
+        raise EnvironmentError_(
+            "内置打包引擎 pexe 无法导入，pytoexe 安装可能不完整，请重新安装：pip install -U pytoexe-gui"
+        )
+
     code, output = run_in_env(
         env_dir,
-        ["-c", "import PyInstaller,sys;print(PyInstaller.__version__)"],
+        ["-c", "import pexe;print(pexe.__version__)"],
         timeout=120,
+        python_path=engine.python_path(),
     )
-    if code == 0 and output.strip():
-        version = output.strip().splitlines()[-1].strip()
-        _log(log, "虚拟环境中的 PyInstaller 版本：{}".format(version))
-        return version
-
-    spec = "pyinstaller"
-    try:
-        import PyInstaller  # noqa: F401
-
-        spec = "pyinstaller=={}".format(PyInstaller.__version__)
-    except Exception:
-        if sys.version_info < (3, 9):
-            spec = "pyinstaller>=5.13.2,<7"
-
-    _log(log, "虚拟环境中缺少 PyInstaller，开始安装：{}".format(spec))
-    code, output = pip_install(env_dir, [spec], log=log)
     if code != 0:
-        raise EnvironmentError_("安装 PyInstaller 失败：\n{}".format(output[-2000:]))
+        raise EnvironmentError_(
+            "内置打包引擎 pexe 在虚拟环境中无法加载：\n{}".format(output[-2000:])
+        )
+    _log(log, "内置打包引擎：{}".format(engine.describe()))
 
-    # 新版 setuptools 移除了 pkg_resources，会让部分 PyInstaller 钩子失败，这里固定到兼容版本
+    # 新版 setuptools 移除了 pkg_resources，会让部分钩子失败，这里固定到兼容版本
     code, _ = run_in_env(env_dir, ["-c", "import pkg_resources"], timeout=60)
     if code != 0:
         _log(log, "补充安装 setuptools<81（提供 pkg_resources）")
         pip_install(env_dir, ["setuptools<81"], log=log)
+    return version
 
-    code, output = run_in_env(
-        env_dir, ["-c", "import PyInstaller;print(PyInstaller.__version__)"], timeout=120
-    )
-    if code != 0:
-        raise EnvironmentError_("PyInstaller 安装后仍无法导入：\n{}".format(output[-2000:]))
-    return output.strip().splitlines()[-1].strip()
+
+# 兼容旧调用名
+ensure_pyinstaller = ensure_engine
 
 
 def _providers(env_dir: str, module: str) -> List[str]:
@@ -387,10 +388,11 @@ def status(env_dir: str) -> Dict[str, object]:
 
     try:
         result = subprocess.run(
-            [env_python(env_dir), "-c", "import PyInstaller;print(PyInstaller.__version__)"],
+            [env_python(env_dir), "-c", "import pexe;print(pexe.__version__)"],
             capture_output=True,
             text=True,
             timeout=60,
+            env=dict(os.environ, PYTHONPATH=engine.python_path()),
         )
         if result.returncode == 0:
             info["pyinstaller"] = result.stdout.strip().splitlines()[-1]

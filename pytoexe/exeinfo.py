@@ -63,7 +63,7 @@ def _escape(value: str) -> str:
 
 
 def build_version_file(properties: Dict[str, str], output_path: str) -> str:
-    """生成 PyInstaller 可用的版本信息文件（--version-file）。"""
+    """生成内置引擎 pexe 可用的版本信息文件（--version-file）。"""
     product_name = properties.get("productName") or "pytoexe-app"
     file_description = properties.get("fileDescription") or product_name
     company = properties.get("companyName") or ""

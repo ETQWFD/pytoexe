@@ -12,7 +12,7 @@ import zipfile
 from typing import Callable, Dict, List, Optional
 
 from . import __version__ as version
-from . import config, depscan, diagnostics, env_manager, exeinfo
+from . import config, engine, depscan, diagnostics, env_manager, exeinfo
 from . import certificate as certlib
 from . import project
 from .utils import human_size, sanitize_filename
@@ -22,7 +22,7 @@ StageFn = Callable[[str, str], None]
 
 
 # ---------------------------------------------------------------------------
-# PyInstaller 参数（供界面动态生成高级选项）
+# 内置引擎 pexe 参数（供界面动态生成高级选项）
 # ---------------------------------------------------------------------------
 
 _FALLBACK_OPTIONS = [
@@ -70,13 +70,13 @@ def _normalise_option(action) -> Dict[str, object]:
 
 
 def get_pyinstaller_options() -> List[Dict[str, object]]:
-    """读取 PyInstaller 自身的参数表；导入失败时退回内置清单。"""
+    """读取内置引擎 pexe 的参数表；导入失败时退回内置清单。"""
     try:
         import argparse
 
-        from PyInstaller.building.build_main import __add_options as add_build_options
-        from PyInstaller.building.makespec import __add_options as add_makespec_options
-        from PyInstaller.log import __add_options as add_log_options
+        from pexe.building.build_main import __add_options as add_build_options
+        from pexe.building.makespec import __add_options as add_makespec_options
+        from pexe.log import __add_options as add_log_options
 
         parser = argparse.ArgumentParser()
         add_makespec_options(parser)
@@ -128,7 +128,7 @@ def _split_command(command: str, windows: Optional[bool] = None) -> List[str]:
     else:
         args = shlex.split(command)
 
-    if args and os.path.basename(args[0]).lower().startswith("pyinstaller"):
+    if args and os.path.basename(args[0]).lower() in ("pyinstaller", "pexe"):
         args = args[1:]
     return args
 
@@ -172,8 +172,8 @@ def _build_env(
     stage("environment", "正在准备虚拟打包环境")
     env_manager.create_env(env_dir, base_python=base_python, log=log)
 
-    stage("pyinstaller", "正在检查 PyInstaller")
-    pyinstaller_version = env_manager.ensure_pyinstaller(env_dir, log=log)
+    stage("pexe", "正在准备内置打包引擎 pexe")
+    pyinstaller_version = env_manager.ensure_engine(env_dir, log=log)
 
     stage("analysis", "正在扫描项目全部代码，检测依赖")
     target_packages = env_manager.pip_list(env_dir)
@@ -486,7 +486,7 @@ def package(
         else:
             warnings.append("程序属性（版权/版本信息）只对 Windows 的 exe 生效，当前系统已跳过该步骤。")
 
-    # 4. 组装 PyInstaller 命令
+    # 4. 组装 pexe 命令
     dist_path = os.path.join(config.temporary_directory, "application")
     build_path = os.path.join(config.temporary_directory, "build")
     extra_args = [
@@ -513,8 +513,8 @@ def package(
         final_args += ["--version-file", version_file]
     final_args += extra_args
 
-    stage("build", "正在调用 PyInstaller 打包")
-    log("执行的命令：{} -m PyInstaller {}".format(python_exe, " ".join(final_args)))
+    stage("build", "正在调用内置引擎 pexe 打包")
+    log("执行的命令：{} -m pexe {}".format(python_exe, " ".join(final_args)))
 
     high_recursion = bool(options.get("increaseRecursionLimit"))
     sys.setrecursionlimit(5000 if high_recursion else config.DEFAULT_RECURSION_LIMIT)
@@ -528,7 +528,7 @@ def package(
     stage("package", "正在整理打包产物")
     artifact = _find_artifact(dist_path, name, one_file)
     if artifact is None:
-        diagnosis = diagnostics.diagnose(output + "\nERROR: PyInstaller 报告成功，但没有找到生成的程序。", 1)
+        diagnosis = diagnostics.diagnose(output + "\nERROR: pexe 报告成功，但没有找到生成的程序。", 1)
         diagnosis["title"] = "打包异常：没有找到生成的程序"
         return _failure_with_diagnosis(diagnosis, lines)
 
@@ -598,7 +598,7 @@ def package(
 def _run_build(python_exe: str, args: List[str], cwd: str, log: LogFn, recursion_limit: bool = False):
     env = os.environ.copy()
     env.pop("PYTHONHOME", None)
-    env.pop("PYTHONPATH", None)
+    env["PYTHONPATH"] = engine.python_path()
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUNBUFFERED"] = "1"
     env["PYINSTALLER_CONFIG_DIR"] = os.path.join(config.LOG_DIR, "pyinstaller")
@@ -609,11 +609,11 @@ def _run_build(python_exe: str, args: List[str], cwd: str, log: LogFn, recursion
             python_exe,
             "-c",
             "import sys; sys.setrecursionlimit(5000); "
-            "from PyInstaller.__main__ import run; run()",
+            "from pexe.__main__ import run; run()",
         ] + args
         log("已启用提高递归上限（子进程递归上限 5000）。")
     else:
-        command = [python_exe, "-m", "PyInstaller"] + args
+        command = [python_exe, "-m", "pexe"] + args
 
     process = subprocess.Popen(
         command,

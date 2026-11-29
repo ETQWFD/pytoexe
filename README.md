@@ -57,10 +57,10 @@ pytoexe 基于开源项目 [auto-py-to-exe](https://github.com/brentvollebregt/a
 方式一（推荐，立即可用）：直接从 GitHub Release 安装
 
 ```bash
-pip install https://github.com/ETQWFD/pytoexe/releases/download/v1.1.0/pytoexe_gui-1.1.0-py3-none-any.whl
+pip install https://github.com/ETQWFD/pytoexe/releases/download/v1.2.0/pytoexe_gui-1.2.0-py3-none-any.whl
 ```
 
-方式二：PyPI 发布后（`pytoexe-gui`）
+方式二：PyPI（`pytoexe-gui`）
 
 ```bash
 pip install pytoexe-gui
@@ -103,10 +103,21 @@ pytoexe
 
 更完整的步骤、压缩包规则、证书要求和命令行示例见 [docs/使用说明.md](docs/使用说明.md)。
 
+## 内置打包引擎 pexe（不依赖 PyInstaller）
+
+pytoexe 1.2.0 起自带打包引擎 **pexe**：内核 fork 自 PyInstaller 6.22.3，源码与三平台 bootloader
+（Windows / Linux / macOS）随包发行，`pip install pytoexe-gui` 之后 **不会再安装 PyInstaller**。
+
+- 不再受 pip 上 PyInstaller 版本缺文件、缺钩子、与当前 Python 不匹配的影响，参数与钩子随 pytoexe 版本固定。
+- 依赖分析仍由 pytoexe 自己的扫描器负责（扫全部 `.py`、识别本地模块、平台专属模块跳过），pexe 只做归档与引导。
+- 也可以单独调用引擎：`pexe --onefile main.py`（命令名 `pexe`，与 `pytoexe` 同一个包提供）。
+- 许可证：pexe 内核为 GPL-2.0-or-later WITH Bootloader-exception，许可证原文随包分发（`pexe/COPYING.txt`）；
+  pytoexe 自身仍是 MIT。商用分发打出来的程序不受 GPL 传染（bootloader 例外条款）。
+
 ## 内置虚拟打包环境（全自动）
 
 - 默认目录：`~/.pytoexe/venv`（一般不用改；改目录后会自动重新准备）。
-- **不需要手动选择环境或解释器**：自动使用当前运行的 Python 创建 venv，环境缺失就自动创建，自动安装 PyInstaller。
+- **不需要手动选择环境或解释器**：自动使用当前运行的 Python 创建 venv，环境缺失就自动创建，并准备好内置引擎 pexe。
 - 打包使用该环境里的 Python + PyInstaller 执行，所以“本机没装某个库”不会影响打包结果。
 - 依赖检测覆盖整个项目：
   - 单个 `.py`：扫描它所在目录的所有代码；
@@ -122,7 +133,7 @@ pytoexe
 
 ## 程序属性与证书签名
 
-“程序属性”会生成 PyInstaller 的 `--version-file`，写入 exe 的“属性 → 详细信息”：
+“程序属性”会生成内置引擎 pexe 的 `--version-file`，写入 exe 的“属性 → 详细信息”：
 
 | 字段 | 对应资源名 |
 | --- | --- |
@@ -153,7 +164,7 @@ pytoexe
 ## 命令行用法
 
 ```bash
-# 环境自检（Python、虚拟环境、PyInstaller、可用解释器）
+# 环境自检（Python、虚拟环境、内置引擎 pexe、可用解释器）
 pytoexe --doctor
 
 # 无界面直接打包（适合 CI）
@@ -222,6 +233,8 @@ pytoexe/
 │   ├── diagnostics.py   # 英文报错 → 中文诊断
 │   ├── ui.py            # Eel 后端接口
 │   └── web/             # 全中文界面（HTML/CSS/JS）
+├── pexe/                # 内置打包引擎（fork 自 PyInstaller，含三平台 bootloader）
+├── pexe_hooks/          # 内置引擎的第三方库钩子
 ├── examples/            # 可直接打包的示例
 ├── tests/               # 单元测试
 └── .github/workflows/   # 测试与发布流水线
@@ -231,5 +244,7 @@ pytoexe/
 
 - 本项目基于 **auto-py-to-exe**（Copyright © 2018 Brent Vollebregt，MIT License）二次开发，
   原始版权声明保留在 `LICENSE` 中。
-- 打包引擎为 [PyInstaller](https://pyinstaller.org/)。
-- 本项目同样使用 MIT License，作者 **by ETC**。
+- 打包引擎 **pexe** fork 自 [PyInstaller](https://pyinstaller.org/) 6.22.3，
+  按 GPL-2.0-or-later WITH Bootloader-exception 分发，许可证原文见 `pexe/COPYING.txt`；
+  其钩子来自 pyinstaller-hooks-contrib（GPL-2.0-or-later），见 `pexe_hooks/LICENSE`。
+- pytoexe 自身使用 MIT License，作者 **by ETC**；用 pexe 打出来的程序不受 GPL 传染（bootloader 例外）。

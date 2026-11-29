@@ -50,7 +50,7 @@ def _run_cli(args):
 
     script = project_info["entry"]
     name = args.name or project_info.get("suggestedName") or os.path.splitext(os.path.basename(script))[0]
-    parts = ["pyinstaller", "--noconfirm"]
+    parts = ["pexe", "--noconfirm"]
     parts.append("--onefile" if args.onefile else "--onedir")
     parts.append("--windowed" if args.windowed else "--console")
     parts += ["--name", name]
@@ -122,7 +122,7 @@ def _run_doctor():
     print("默认虚拟环境：{}（{}）".format(config.DEFAULT_ENV_DIR, "已存在" if env_manager.env_exists(config.DEFAULT_ENV_DIR) else "未创建"))
     status = env_manager.status(config.DEFAULT_ENV_DIR)
     if status["exists"]:
-        print("  环境 Python：{} / PyInstaller：{} / 包数量：{} / 体积：{}".format(
+        print("  环境 Python：{} / 打包引擎：{} / 包数量：{} / 体积：{}".format(
             status["pythonVersion"], status["pyinstaller"] or "未安装", status["packages"], status["size"]
         ))
     print("可用解释器：")
@@ -160,7 +160,7 @@ def run():
     parser.add_argument("--version-string", default=None, help="命令行模式：产品版本，如 1.0.0.0")
     parser.add_argument("--certificate", default=None, help="命令行模式：代码签名证书（.pfx/.p12）")
     parser.add_argument("--cert-password", default=None, help="命令行模式：证书密码")
-    parser.add_argument("--extra-args", nargs=argparse.REMAINDER, default=[], help="命令行模式：追加给 PyInstaller 的参数")
+    parser.add_argument("--extra-args", nargs=argparse.REMAINDER, default=[], help="命令行模式：追加给内置引擎 pexe 的参数")
 
     args = parser.parse_args()
 

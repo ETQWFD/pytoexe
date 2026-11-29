@@ -1,5 +1,19 @@
 # 更新日志
 
+## 1.2.0 (2026-11-29)
+
+### 新增
+
+- **内置打包引擎 pexe**：fork 自 PyInstaller 6.22.3，源码与 Windows / Linux / macOS 三平台 bootloader 随包发行，`pip install` 不再安装 PyInstaller，也不再受 pip 上版本缺文件/缺钩子/版本不匹配的影响。
+- 新增 `pexe` 命令，可直接 `pexe --onefile main.py` 使用内置引擎；`pytoexe --doctor` 显示引擎版本。
+- 引擎钩子随包内置（pexe_hooks），并通过 `pyinstaller40` 入口点注册，第三方库钩子不再依赖外部安装。
+
+### 修复
+
+- 修复命令行模式把 `pexe` 当成脚本名重复传入，导致 `unrecognized arguments` 的打包失败。
+- 新增“打包参数不被识别”的中文诊断，避免这类错误被误判成 UPX 问题。
+- 界面、日志、诊断文案里的 PyInstaller 全部改为“内置引擎 pexe”。
+
 ## 1.1.0 (2026-11-29)
 
 ### 新增

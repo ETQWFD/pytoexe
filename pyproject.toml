@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pytoexe-gui"
-version = "1.1.0"
-description = "把 Python 脚本或项目压缩包打包成可执行程序的中文图形工具：全自动虚拟环境与依赖安装、依赖闸门、程序属性/版权/证书校验与签名、打包后分发，by ETC"
+version = "1.2.0"
+description = "把 Python 脚本或项目压缩包打包成可执行程序的中文图形工具：内置自研打包引擎 pexe（不再依赖 pip 上的 PyInstaller）、全自动虚拟环境与依赖安装、依赖闸门、程序属性/版权/证书校验与签名、打包后分发，by ETC"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { file = "LICENSE" }
@@ -29,8 +29,12 @@ classifiers = [
 ]
 dependencies = [
   "Eel>=0.11.0,!=0.18.0",
-  "pyinstaller>=5.8.0",
   "requests>=2.25.0",
+  "altgraph>=0.17",
+  "packaging>=21.0",
+  "setuptools>=42",
+  "importlib-metadata>=4.6; python_version < '3.10'",
+  "pywin32-ctypes>=0.2.1; sys_platform == 'win32'",
 ]
 
 [project.urls]
@@ -42,16 +46,35 @@ Changelog = "https://github.com/ETQWFD/pytoexe/blob/main/CHANGELOG.md"
 [project.scripts]
 pytoexe = "pytoexe.__main__:run"
 pytoexe-gui = "pytoexe.__main__:run"
+pexe = "pexe.__main__:run"
+
+[project.entry-points."pyinstaller40"]
+hook-dirs = "pexe_hooks:get_hook_dirs"
 
 [project.optional-dependencies]
 dev = ["pytest>=7", "build>=0.10", "twine>=4"]
 
 [tool.setuptools]
-packages = ["pytoexe"]
 include-package-data = true
 zip-safe = false
 
+[tool.setuptools.packages.find]
+include = ["pytoexe*", "pexe*", "pexe_hooks*"]
+namespaces = true
+
 [tool.setuptools.package-data]
+pexe = [
+  "bootloader/**/*",
+  "hooks/*.py",
+  "hooks/rthooks.dat",
+  "fake-modules/**/*",
+  "COPYING.txt",
+]
+pexe_hooks = [
+  "stdhooks/**/*",
+  "pre_find_module_path/**/*",
+  "pre_safe_import_module/**/*",
+]
 pytoexe = [
   "web/index.html",
   "web/favicon.ico",
