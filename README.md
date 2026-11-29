@@ -15,6 +15,20 @@ pytoexe 基于开源项目 [auto-py-to-exe](https://github.com/brentvollebregt/a
 
 > 命令行安装后直接输入 `pytoexe` 即可打开界面。
 
+## 界面预览
+
+**依赖检测：自动区分标准库 / 项目本地模块 / 第三方库，并比较虚拟环境里的安装情况**
+
+![依赖检测](docs/screenshots/dependencies.png)
+
+**打包成功：产物路径、体积、耗时、依赖变更与分发文件一目了然**
+
+![打包结果](docs/screenshots/result.png)
+
+**打包失败：中文诊断 + 出错位置 + 处理建议弹窗**
+
+![错误弹窗](docs/screenshots/error.png)
+
 ---
 
 ## 安装
