@@ -56,6 +56,17 @@ Linux 如果缺少图形库：
 sudo apt install python3-tk python3-venv
 ```
 
+## 发布到 PyPI（维护者）
+
+PyPI 上 `pytoexe` 已被另一个项目占用，本项目的发行名是 `pytoexe-gui`。首次发布二选一：
+
+1. **Trusted Publishing（推荐，无需 token）**
+   在 https://pypi.org/manage/account/publishing/ 添加：
+   Owner `ETQWFD` / Repository `pytoexe` / Workflow `publish.yml` / Environment `pypi`。
+   然后在 GitHub Actions 手动运行 `publish`，`confirm` 输入 `yes`。
+2. **API Token**
+   `PYPI_API_TOKEN=pypi-xxxx bash scripts/publish.sh`
+
 ## 快速开始
 
 ```bash
