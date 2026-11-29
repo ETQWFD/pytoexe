@@ -7,7 +7,7 @@ from pytoexe import env_manager, packaging
 def test_env_python_path():
     path = env_manager.env_python("/tmp/whatever")
     if sys.platform == "win32":
-        assert path.endswith("Scripts/python.exe")
+        assert path.endswith(os.path.join("Scripts", "python.exe"))
     else:
         assert path.endswith("bin/python")
 
