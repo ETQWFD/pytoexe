@@ -5,6 +5,6 @@
 可配置的程序属性与版权/证书签名、打包后分发与中文错误诊断。by ETC
 """
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 __author__ = "ETC"
 __license__ = "MIT"

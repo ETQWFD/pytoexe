@@ -71,3 +71,23 @@ def test_target_env_missing_and_mismatch(tmp_path):
     dep = result["dependencies"][0]
     assert dep["status"] == "mismatch"
     assert result["requirements"][0]["distribution"] == "requests"
+
+
+def test_project_scan_covers_all_files_and_skips_platform_modules(tmp_path, monkeypatch):
+    from pytoexe import depscan
+
+    (tmp_path / "main.py").write_text("import requests\nimport local_helper\n", encoding="utf-8")
+    (tmp_path / "local_helper.py").write_text("VALUE = 1\n", encoding="utf-8")
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "worker.py").write_text("import yaml\nimport win32api\n", encoding="utf-8")
+
+    monkeypatch.setattr(depscan, "_metadata_mapping", lambda: {"requests": "requests", "yaml": "PyYAML", "win32api": "pywin32"})
+    result = depscan.analyse_project(str(tmp_path), entry=str(tmp_path / "main.py"), target_installed={}, platform_name="linux")
+
+    modules = {d["module"]: d for d in result["dependencies"]}
+    assert "local_helper" in modules and modules["local_helper"]["local"] is True
+    assert modules["requests"]["status"] == "missing"
+    assert modules["yaml"]["status"] == "missing"
+    assert modules["win32api"]["status"] == "platform"
+    assert result["filesScanned"] == 3
+    assert sorted(r["module"] for r in result["requirements"]) == ["requests", "yaml"]

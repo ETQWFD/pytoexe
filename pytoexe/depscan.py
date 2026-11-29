@@ -171,6 +171,19 @@ _IGNORED_DIRS = {
 
 _HEAVY_EXCLUDES = {"test", "tests", "idlelib", "tkinter.test", "unittest"}
 
+# 只在特定平台存在的模块：跨平台打包时跳过，避免 pip 安装必然失败
+PLATFORM_ONLY = {
+    "win32api": "Windows", "win32con": "Windows", "win32gui": "Windows", "win32com": "Windows",
+    "win32file": "Windows", "win32pipe": "Windows", "win32process": "Windows", "win32event": "Windows",
+    "win32service": "Windows", "win32serviceutil": "Windows", "win32clipboard": "Windows",
+    "pythoncom": "Windows", "pywintypes": "Windows", "winreg": "Windows", "_winapi": "Windows",
+    "msvcrt": "Windows", "winsound": "Windows", "nt": "Windows",
+    "AppKit": "Darwin", "Foundation": "Darwin", "Cocoa": "Darwin", "objc": "Darwin", "Quartz": "Darwin",
+    "fcntl": "Linux", "pwd": "Linux", "grp": "Linux", "termios": "Linux", "tty": "Linux",
+    "posix": "Linux", "resource": "Linux", "syslog": "Linux", "ossaudiodev": "Linux",
+}
+
+
 
 def stdlib_modules() -> Set[str]:
     names = getattr(sys, "stdlib_module_names", None)
@@ -315,17 +328,43 @@ def collect_imports(root: str, max_files: int = 2000) -> Dict[str, Set[str]]:
     return imports
 
 
-def analyse_script(script_path: str, target_installed: Optional[Dict[str, str]] = None) -> Dict[str, object]:
-    """分析单个入口脚本，输出第三方依赖清单。
+def project_local_modules(root: str) -> Set[str]:
+    """项目里自带的模块/包（任意层级），这些不算第三方依赖。"""
+    names: Set[str] = set()
+    if not os.path.isdir(root):
+        return names
+    for current, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in _IGNORED_DIRS and not d.startswith(".")]
+        for filename in files:
+            if filename.endswith((".py", ".pyw")):
+                names.add(os.path.splitext(filename)[0])
+        if current != root and "__init__.py" in files:
+            names.add(os.path.basename(current))
+    return names
 
-    target_installed 传入目标打包环境里已安装的包（{名称小写: 版本}）。
-    传 None 表示以当前 Python 环境为准；传 {} 表示目标环境是空的。
+
+def analyse_project(
+    root: str,
+    entry: Optional[str] = None,
+    target_installed: Optional[Dict[str, str]] = None,
+    platform_name: Optional[str] = None,
+) -> Dict[str, object]:
+    """扫描整个项目目录（含所有 .py），输出第三方依赖清单。
+
+    target_installed 传目标打包环境里已安装的包（{名称小写: 版本}）；
+    None 表示以当前 Python 环境为准，{} 表示目标环境是空的。
     """
-    script_path = os.path.abspath(script_path)
-    root = os.path.dirname(script_path) or os.getcwd()
+    root = os.path.abspath(root)
     stdlib = stdlib_modules()
-    local = local_module_names(root)
+    local = project_local_modules(root)
     imports = collect_imports(root)
+    platform_name = platform_name or sys.platform
+    if platform_name.startswith("win"):
+        platform_key = "Windows"
+    elif platform_name == "darwin":
+        platform_key = "Darwin"
+    else:
+        platform_key = "Linux"
 
     dependencies: List[Dict[str, object]] = []
     for module in sorted(imports):
@@ -340,7 +379,12 @@ def analyse_script(script_path: str, target_installed: Optional[Dict[str, str]] 
             base = re.split(r"[<>=!;\[]", distribution)[0].strip().lower().replace("_", "-")
             target_version = target_installed.get(base) or target_installed.get(base.replace("-", "_"))
 
-        if distribution is None and not available:
+        platform_only = PLATFORM_ONLY.get(module)
+        skip = bool(platform_only and platform_only != platform_key)
+
+        if skip:
+            status = "platform"
+        elif distribution is None and not available:
             status = "unknown"
         elif distribution is None:
             status = "ok"
@@ -362,6 +406,8 @@ def analyse_script(script_path: str, target_installed: Optional[Dict[str, str]] 
                 "local": is_local,
                 "stdlib": False,
                 "status": status,
+                "platformOnly": platform_only or "",
+                "skip": skip,
                 "files": sorted(imports[module])[:5],
             }
         )
@@ -369,22 +415,44 @@ def analyse_script(script_path: str, target_installed: Optional[Dict[str, str]] 
     needs_install = [
         d
         for d in dependencies
-        if (not d["local"]) and d["distribution"] and d["status"] in ("missing", "mismatch", "unknown")
+        if (not d["local"]) and d["distribution"] and d["status"] in ("missing", "mismatch", "unknown") and not d["skip"]
     ]
+    unresolved = [d for d in dependencies if (not d["local"]) and d["status"] in ("missing", "mismatch") and not d["skip"]]
+    unknown = [d for d in dependencies if (not d["local"]) and d["status"] == "unknown"]
+
+    scanned_files = 0
+    for current, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in _IGNORED_DIRS and not d.startswith(".")]
+        scanned_files += len([f for f in files if f.endswith((".py", ".pyw"))])
 
     return {
-        "script": script_path,
+        "entry": os.path.abspath(entry) if entry else "",
         "root": root,
+        "filesScanned": scanned_files,
         "dependencies": dependencies,
         "requirements": needs_install,
+        "unresolved": [{"module": d["module"], "distribution": d["distribution"]} for d in unresolved],
+        "unknown": [{"module": d["module"], "files": d["files"]} for d in unknown],
         "summary": {
             "total_imports": len(imports),
             "third_party": len([d for d in dependencies if not d["local"]]),
             "local": len([d for d in dependencies if d["local"]]),
             "needs_install": len(needs_install),
+            "unresolved": len(unresolved),
+            "unknown": len(unknown),
+            "skipped": len([d for d in dependencies if d["skip"]]),
             "target": "target_env" if target_installed is not None else "current_env",
         },
     }
+
+
+def analyse_script(script_path: str, target_installed: Optional[Dict[str, str]] = None) -> Dict[str, object]:
+    """分析单个入口脚本所在目录，向后兼容旧接口。"""
+    script_path = os.path.abspath(script_path)
+    root = os.path.dirname(script_path) or os.getcwd()
+    result = analyse_project(root, entry=script_path, target_installed=target_installed)
+    result["script"] = script_path
+    return result
 
 
 def list_interpreters() -> List[Dict[str, str]]:

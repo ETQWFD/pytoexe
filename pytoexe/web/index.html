@@ -58,12 +58,22 @@
       <div id="warnings"></div>
 
       <div>
-        <h2>脚本位置</h2>
+        <h2>脚本 / 项目压缩包</h2>
         <div class="filepath-browse-layout">
-          <input id="entry-script" placeholder="选择要打包的 .py 文件" required />
+          <input id="entry-script" placeholder="选择 .py 脚本，或包含 main.py 的 .zip 压缩包" required />
           <button id="entry-script-search">浏览</button>
         </div>
-        <p class="note">会以该脚本所在的文件夹为项目根目录，自动扫描并检测它依赖的所有第三方库。</p>
+        <p class="note">
+          选择后会自动建好虚拟打包环境、扫描项目里<strong>所有</strong>代码的 import、安装并修复依赖；
+          依赖全部就绪之前，“开始打包”按钮会保持禁用。
+        </p>
+        <div id="first-run-guide" class="guide-box">
+          <b>第一次使用看这里：</b>
+          <span>① 选脚本或压缩包（压缩包根目录必须有 <code>main.py</code> 作为主程序）→ ② 等自动扫描和安装依赖 →
+          ③ 依赖就绪后点“开始打包” → ④ 可在“程序属性”里填版权/版本、上传证书签名 → ⑤ 产物和 ZIP 分发包在输出目录。</span>
+          <a id="guide-link" href="javascript:void(0)">查看完整使用说明</a>
+        </div>
+        <div id="project-panel" class="project-panel" style="display: none"></div>
       </div>
 
       <div class="button-row">
@@ -193,9 +203,9 @@
           </div>
           <div id="cert-fields" class="fields-grid disabled-area">
             <label class="span-2">
-              <span>证书文件（.pfx / .p12）</span>
+              <span>证书文件（.pfx / .p12，必填）</span>
               <div class="filepath-browse-layout">
-                <input id="cert-path" placeholder="选择代码签名证书" />
+                <input id="cert-path" placeholder="必须选择包含私钥的 .pfx / .p12 证书" />
                 <button id="cert-path-search">浏览</button>
               </div>
             </label>
@@ -204,9 +214,10 @@
               <input id="cert-password" type="password" placeholder="没有密码则留空" />
             </label>
             <label>
-              <span>时间戳服务器</span>
-              <input id="cert-timestamp" value="http://timestamp.digicert.com" />
+              <span>时间戳服务器（可选，留空则不添加时间戳）</span>
+              <input id="cert-timestamp" value="http://timestamp.digicert.com" placeholder="可留空" />
             </label>
+            <div id="cert-status" class="cert-status span-2">启用签名时必须上传有效的 .pfx / .p12 证书。</div>
           </div>
 
           <h3>打包后分发</h3>
@@ -229,30 +240,23 @@
           <h2>内置虚拟打包环境 <small>隔离依赖 · 自动修复</small></h2>
         </div>
         <div class="content" style="display: block">
+          <p class="note">
+            这里<strong>不需要手动选择环境</strong>：pytoexe 会自动检测，环境不存在就自动创建，
+            自动安装 PyInstaller 与项目依赖。选择脚本或压缩包后就会自动开始。
+          </p>
           <div class="fields-grid">
-            <label>
-              <span>打包环境</span>
-              <select id="env-mode">
-                <option value="venv" selected>内置虚拟环境（推荐）</option>
-                <option value="current">当前 Python 环境</option>
-              </select>
-            </label>
-            <label>
-              <span>虚拟环境目录</span>
+            <label class="span-2">
+              <span>虚拟环境目录（一般不用改）</span>
               <div class="filepath-browse-layout">
                 <input id="env-dir" placeholder="默认 ~/.pytoexe/venv" />
                 <button id="env-dir-search">浏览</button>
               </div>
             </label>
-            <label>
-              <span>创建环境所用 Python</span>
-              <select id="env-python"></select>
-            </label>
           </div>
 
           <div class="button-row compact">
-            <button id="env-prepare">创建 / 修复环境</button>
-            <button id="env-detect">检测项目依赖</button>
+            <button id="env-prepare">立即检查并修复环境</button>
+            <button id="env-detect">重新扫描并安装依赖</button>
             <button id="env-refresh">刷新状态</button>
             <button id="env-reset">重置环境</button>
           </div>
@@ -267,15 +271,17 @@
                 <tr>
                   <th>导入名</th>
                   <th>安装包</th>
-                  <th>当前版本</th>
-                  <th>环境内</th>
+                  <th>环境内版本</th>
                   <th>状态</th>
+                  <th>涉及文件</th>
                 </tr>
               </thead>
               <tbody id="dep-table-body"></tbody>
             </table>
             <p class="note">
-              打包前会自动把缺失的依赖装进虚拟环境，并把版本不匹配、重复提供同一模块的包清理掉。
+              依赖以整个项目（含压缩包内所有 .py）为准：缺的自动装、版本不匹配的自动纠正、
+              重复提供同一模块的多余包自动卸载；其他平台专属的模块会标记为“平台跳过”。
+              依赖没装齐之前不会允许打包。
             </p>
           </div>
         </div>
@@ -361,8 +367,10 @@
         打包出问题？把弹窗里的中文诊断和日志发给作者，或在 GitHub 提 Issue。
       </div>
 
+      <div id="build-gate" class="build-gate build-gate-wait">请先选择脚本或压缩包，pytoexe 会自动检测并准备依赖。</div>
+
       <div id="package-button-wrapper">
-        <button id="package-button" class="primary-button">开始打包</button>
+        <button id="package-button" class="primary-button" disabled>等待依赖就绪…</button>
         <button id="open-output-folder-button">打开输出目录</button>
       </div>
 

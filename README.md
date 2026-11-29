@@ -5,10 +5,11 @@
 pytoexe 基于开源项目 [auto-py-to-exe](https://github.com/brentvollebregt/auto-py-to-exe)（MIT License）二次开发，
 保留了它成熟的 PyInstaller 参数体系，并针对“打包出来体积大、缺依赖、界面夹英文、改不了版权信息”这些痛点做了重写：
 
-- **内置虚拟打包环境**：每个项目使用独立的 venv，PyInstaller 与依赖都装在里面，不再污染系统 Python，也不会因为本机缺包而打出残缺的程序。
-- **自动依赖检测与修复**：打包前递归扫描项目里的 `import`，把模块名映射成真正的发行包名，缺的自动安装、版本不对的按本机版本纠正、重复提供同一模块或版本冲突的包自动删除。
+- **全自动虚拟打包环境**：不用手动选环境、选解释器。选了脚本或压缩包之后，pytoexe 自动检测 venv，没有就创建，自动装好 PyInstaller，再把项目依赖装进去。
+- **项目压缩包上传**：除了单个 `.py`，还可以直接上传 `.zip`。压缩包根目录必须有 `main.py`（也支持“项目名/main.py”套一层文件夹），程序会自动解压、定位入口，并把资源文件一起打进去。
+- **全项目依赖扫描 + 打包闸门**：扫描压缩包/项目目录里**所有** `.py` 的 `import`，把模块名映射成真正的发行包名，缺的自动安装、版本不对的纠正、重复提供同一模块或版本冲突的包自动删除；**依赖没装齐之前“开始打包”按钮是禁用的**，避免产物一运行就报 `ModuleNotFoundError`。
 - **全中文界面**：从主界面到 PyInstaller 的每一个高级参数（约 40 项）都有中文名称和中文说明，不再出现半截英文。
-- **程序属性 / 版权 / 证书签名**：新增“程序属性”面板，可写入产品名称、文件描述、公司、版权、产品版本、商标等 exe 资源；支持 `.pfx / .p12` 证书签名与时间戳。
+- **程序属性 / 版权 / 证书签名**：新增“程序属性”面板，可写入产品名称、文件描述、公司、版权、产品版本、商标等 exe 资源；证书签名必须上传真实可解析的 `.pfx / .p12`（密码错误、格式不对、证书过期都会拦下），时间戳服务器可选。
 - **打包后分发**：一键生成 ZIP 压缩包、SHA256 校验文件、`使用说明.txt`，直接发给别人即可。
 - **中文错误诊断**：打包失败时自动解析 PyInstaller 日志，翻译成中文原因、定位到具体文件和行号、给出处理建议，并弹出窗口提示。
 - **真实可用**：内置示例与测试，CI 覆盖 Python 3.8 ~ 3.13；打包产物会做启动验证。
@@ -16,6 +17,14 @@ pytoexe 基于开源项目 [auto-py-to-exe](https://github.com/brentvollebregt/a
 > 命令行安装后直接输入 `pytoexe` 即可打开界面。
 
 ## 界面预览
+
+**压缩包项目：自动建环境、扫描全部代码、装齐依赖后按钮才可点**
+
+![压缩包自动准备](docs/screenshots/zip-ready.png)
+
+**第一次使用说明：界面内置完整步骤，压缩包必须含 main.py 也写得很清楚**
+
+![首次使用说明](docs/screenshots/guide.png)
 
 **依赖检测：自动区分标准库 / 项目本地模块 / 第三方库，并比较虚拟环境里的安装情况**
 
@@ -28,6 +37,10 @@ pytoexe 基于开源项目 [auto-py-to-exe](https://github.com/brentvollebregt/a
 **打包失败：中文诊断 + 出错位置 + 处理建议弹窗**
 
 ![错误弹窗](docs/screenshots/error.png)
+
+**证书校验：只接受真实可用的 .pfx / .p12，证书有问题会直接拦住打包**
+
+![证书拦截](docs/screenshots/cert-block.png)
 
 **程序属性：产品名称、版权、版本号、代码签名证书、自动分发，全部可填**
 
@@ -44,7 +57,7 @@ pytoexe 基于开源项目 [auto-py-to-exe](https://github.com/brentvollebregt/a
 方式一（推荐，立即可用）：直接从 GitHub Release 安装
 
 ```bash
-pip install https://github.com/ETQWFD/pytoexe/releases/download/v1.0.0/pytoexe_gui-1.0.0-py3-none-any.whl
+pip install https://github.com/ETQWFD/pytoexe/releases/download/v1.1.0/pytoexe_gui-1.1.0-py3-none-any.whl
 ```
 
 方式二：PyPI 发布后（`pytoexe-gui`）
@@ -81,26 +94,31 @@ PyPI 上 `pytoexe` 已被另一个项目占用，本项目的发行名是 `pytoe
 pytoexe
 ```
 
-1. 在“脚本位置”选择要打包的 `.py` 文件；
-2. 选择“单文件 / 单目录”和“显示 / 隐藏控制台”；
-3. 首次使用建议点一下“创建 / 修复环境”，它会建好 `~/.pytoexe/venv` 并安装 PyInstaller；
-4. 需要版权、公司、版本号，就展开“程序属性 · 版权 · 证书签名”填写；
-5. 点“开始打包”。成功后会显示产物大小、用时、依赖安装情况和分发文件；失败会弹出中文诊断。
+1. 在“脚本 / 项目压缩包”里选择 `.py` 脚本，或包含 `main.py` 的 `.zip`；
+2. 等下方自动准备完成：建环境 → 装 PyInstaller → 扫描全部代码 → 安装/修复依赖；
+3. 依赖齐了以后，“开始打包”按钮才会变成可点击（橙色提示会说明还缺什么）；
+4. 选择“单文件 / 单目录”和“显示 / 隐藏控制台”；
+5. 需要版权、公司、版本号，就展开“程序属性 · 版权 · 证书签名”填写；需要签名就上传 `.pfx/.p12`；
+6. 点“开始打包”。成功后会显示产物大小、用时、依赖变更和分发文件；失败会弹出中文诊断。
 
-## 内置虚拟打包环境
+更完整的步骤、压缩包规则、证书要求和命令行示例见 [docs/使用说明.md](docs/使用说明.md)。
 
-- 默认目录：`~/.pytoexe/venv`（可在界面修改）。
-- 打包时使用该环境里的 Python + PyInstaller 执行，因此“本机没装某个库”不会影响打包结果。
-- 创建环境所用的 Python 可以在下拉框里选（自动扫描系统中的 3.8 ~ 3.14）。
-- 依赖检测会递归扫描脚本所在目录的 `import`（跳过 `venv`、`build`、`dist`、缓存目录），并区分：
-  - 标准库：直接跳过；
-  - 项目本地模块/包：不当作第三方依赖；
-  - 第三方模块：映射为发行包名（如 `PIL → Pillow`、`cv2 → opencv-python`、`yaml → PyYAML`）。
+## 内置虚拟打包环境（全自动）
+
+- 默认目录：`~/.pytoexe/venv`（一般不用改；改目录后会自动重新准备）。
+- **不需要手动选择环境或解释器**：自动使用当前运行的 Python 创建 venv，环境缺失就自动创建，自动安装 PyInstaller。
+- 打包使用该环境里的 Python + PyInstaller 执行，所以“本机没装某个库”不会影响打包结果。
+- 依赖检测覆盖整个项目：
+  - 单个 `.py`：扫描它所在目录的所有代码；
+  - `.zip`：解压后扫描压缩包内所有 `.py`；
+  - 标准库直接跳过；项目自带模块/包不当作第三方；其他映射为发行包名（如 `PIL → Pillow`、`cv2 → opencv-python`、`yaml → PyYAML`）。
 - 同步策略：
   1. 缺失的包装进环境；
-  2. 版本与本机不一致的，按本机版本重装（保证“本机能跑，打包后也能跑”）；
+  2. 版本不一致的按项目实际依赖纠正；
   3. 同一个 import 名被多个包提供时，只保留需要的那个；
-  4. 执行 `pip check`，把不匹配又不需要的包移除，需要的则升级到满足要求的版本。
+  4. 执行 `pip check`，把不匹配又不需要的包移除，需要的升级到满足要求的版本；
+  5. 其他平台专属模块（如 `win32api` 在 Linux）标记为“平台跳过”，不会硬装失败。
+- **依赖闸门**：同步后还会在虚拟环境里用 `find_spec` 实际验证每个模块能否导入，仍有缺失就不允许打包。
 
 ## 程序属性与证书签名
 
@@ -120,7 +138,9 @@ pytoexe
 
 - 版本信息只对 **Windows exe** 生效，其它系统会自动跳过并给出提示。
 - 证书签名：Windows 调用 `signtool`（Windows SDK 自带），Linux/macOS 调用 `osslsigncode`。
-  没有安装签名工具时不会中断打包，而是在结果里给出中文提示。
+- 证书必须上传 `.pfx / .p12`，打包前会解析校验证书与私钥、密码和有效期；不合格会直接拒绝打包。
+- 时间戳服务器可选：留空则不添加时间戳；填写则使用该地址做 RFC3161 时间戳。
+- 没有安装签名工具时不会中断打包，而是在结果里给出中文提示（证书本身仍会先校验）。
 
 ## 打包后分发
 
@@ -141,7 +161,10 @@ pytoexe --cli main.py --onefile --windowed --name MyTool --bundle \
         --product-name "我的工具" --company "ETC" \
         --copyright "Copyright © 2026 ETC" --version-string 1.2.3.0
 
-# 不用内置环境，改用当前 Python
+# 打包项目压缩包（自动解压、找 main.py、带上资源文件）
+pytoexe --cli 项目.zip --onefile --bundle --output-dir dist
+
+# 不用内置环境，改用当前 Python（不推荐）
 pytoexe --cli main.py --no-venv
 ```
 
@@ -190,7 +213,9 @@ PYPI_API_TOKEN=pypi-xxxx bash scripts/publish.sh
 pytoexe/
 ├── pytoexe/
 │   ├── __main__.py      # 入口（GUI / CLI / doctor）
-│   ├── packaging.py     # 打包主流程
+│   ├── packaging.py     # 打包主流程（依赖闸门、证书、分发）
+│   ├── project.py       # .py / .zip 项目准备（main.py 定位、资源收集）
+│   ├── certificate.py   # .pfx/.p12 证书校验
 │   ├── env_manager.py   # 虚拟环境创建、依赖同步与清理
 │   ├── depscan.py       # import 扫描与模块→发行包映射
 │   ├── exeinfo.py       # 版本信息资源生成、证书签名

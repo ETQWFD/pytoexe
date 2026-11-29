@@ -419,3 +419,41 @@ def destroy(env_dir: str, log: Optional[LogFn] = None):
         return
     _log(log, "正在删除旧环境：{}".format(env_dir))
     shutil.rmtree(env_dir, ignore_errors=True)
+
+
+def modules_available(env_dir: str, modules: List[str]) -> Dict[str, bool]:
+    """在虚拟环境里实际检查这些 import 名能否被找到（比只看 pip list 更可靠）。"""
+    modules = [m for m in dict.fromkeys(modules) if m]
+    if not modules:
+        return {}
+    code = (
+        "import json, sys\n"
+        "from importlib.util import find_spec\n"
+        "result = {}\n"
+        "for name in sys.argv[1:]:\n"
+        "    try:\n"
+        "        result[name] = find_spec(name) is not None\n"
+        "    except Exception:\n"
+        "        result[name] = False\n"
+        "print(json.dumps(result))\n"
+    )
+    try:
+        completed = subprocess.run(
+            [env_python(env_dir), "-c", code] + modules,
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+        if completed.returncode != 0:
+            return {}
+        import json
+
+        return json.loads(completed.stdout.strip().splitlines()[-1] or "{}")
+    except Exception:
+        return {}
+
+
+def pip_check_conflicts(env_dir: str) -> List[Dict[str, str]]:
+    """返回虚拟环境里 pip check 报告的版本冲突。"""
+    code, output = run_in_env(env_dir, ["-m", "pip", "check"], timeout=300)
+    return _parse_pip_check(output)

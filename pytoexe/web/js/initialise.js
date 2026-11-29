@@ -65,25 +65,33 @@ const setupAboutLinks = () => {
 
   const docLink = document.getElementById('doc-link');
   if (docLink) {
-    docLink.addEventListener('click', async () => {
-      await displayModal(
-        '使用说明',
-        [
-          '1. 在“脚本位置”选择要打包的 .py 文件；',
-          '2. 选择“单文件 / 单目录”和“显示 / 隐藏控制台”；',
-          '3. 需要中文属性、版权、签名时展开“程序属性 · 版权 · 证书签名”；',
-          '4. 首次打包建议保持“内置虚拟环境”，点击“创建 / 修复环境”；',
-          '5. 点击“开始打包”，出错会弹出中文诊断和出错位置。',
-          '',
-          '命令行用法：pytoexe --cli 你的脚本.py --onefile --name 程序名 --bundle',
-          '环境自检：pytoexe --doctor',
-        ].join('\n'),
-        ['知道了'],
-        '关闭'
-      );
-    });
+    docLink.addEventListener('click', () => void showUsageGuide());
   }
 };
+
+const USAGE_GUIDE_TEXT = [
+  '第一次使用（完整流程）',
+  '',
+  '① 选择项目：点“浏览”选 .py 脚本；多文件项目请压缩成 .zip，并确保压缩包根目录有 main.py 作为主程序（也可以是“项目名/main.py”这样套一层文件夹）。',
+  '② 自动准备：不用手动建环境。pytoexe 会自动检测虚拟环境，没有就创建、自动安装 PyInstaller，然后扫描项目里所有 .py 的 import，把缺失的依赖装进去、版本不对的纠正、重复的多余包卸载。',
+  '③ 依赖闸门：依赖没有全部装好之前，“开始打包”按钮是禁用的，下方橙色提示会说明缺什么；装齐后变绿才可点击，避免产物一运行就报 ModuleNotFoundError。',
+  '④ 选项：选择“单文件 / 单目录”“显示 / 隐藏控制台”，需要图标就在“程序图标”里选。',
+  '⑤ 程序属性：展开“程序属性 · 版权 · 证书签名”，填产品名称、文件描述、公司、版权、版本号等，会写进 Windows exe 的“属性 → 详细信息”。',
+  '⑥ 证书签名：启用后必须上传包含私钥的 .pfx / .p12 证书；密码错误、格式不对或证书过期都会被拦下；时间戳服务器可留空（留空就不加时间戳）。',
+  '⑦ 打包与分发：点“开始打包”。成功后自动生成 ZIP、SHA256 校验值和“使用说明.txt”。',
+  '⑧ 出错时：弹出中文诊断弹窗，指出出错文件、行号和原因并给处理建议；完整日志在 ~/.pytoexe/logs。',
+  '',
+  '命令行用法：',
+  '  pytoexe --cli 你的脚本.py --onefile --name 程序名 --bundle',
+  '  pytoexe --cli 项目.zip --onefile --bundle',
+  '环境自检：pytoexe --doctor',
+].join('\n');
+
+const showUsageGuide = async () => {
+  await displayModal('使用说明（第一次使用必看）', USAGE_GUIDE_TEXT, ['知道了'], '关闭');
+};
+
+
 
 window.addEventListener('load', async () => {
   const spinner = document.getElementById('spinner-root');
@@ -104,12 +112,17 @@ window.addEventListener('load', async () => {
     setupPropertiesEvents();
     setupEnvironmentEvents();
     setupAboutLinks();
+
+    const guideLink = document.getElementById('guide-link');
+    if (guideLink) guideLink.addEventListener('click', () => void showUsageGuide());
     setupLanguageSelection();
 
-    populateInterpreters(initialisationData.interpreters || []);
     const envDirNode = document.getElementById('env-dir');
     if (envDirNode && !envDirNode.value) envDirNode.value = initialisationData.defaultEnvDir || '';
     renderEnvStatus(initialisationData.envStatus);
+    if (typeof setBuildGate === 'function') {
+      setBuildGate(false, '请先选择脚本或压缩包，pytoexe 会自动检测并准备依赖。', 'wait');
+    }
 
     constructAdvancedSection(options);
 

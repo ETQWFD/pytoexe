@@ -5,6 +5,7 @@ from pathlib import Path
 
 _FALLBACK_HINT = {
     "python": "只能选择 Python 脚本（*.py / *.pyw）",
+    "project": "请选择 Python 脚本（*.py / *.pyw）或包含 main.py 的项目压缩包（*.zip）",
     "icon": "只能选择图标文件（*.ico）",
     "json": "只能选择 JSON 配置文件（*.json）",
     "cert": "只能选择证书文件（*.pfx / *.p12）",
@@ -36,6 +37,8 @@ def _get_tk():
 def _file_types(file_type):
     if file_type == "python":
         return [("Python 脚本", "*.py *.pyw"), ("所有文件", "*")]
+    if file_type == "project":
+        return [("Python 脚本或项目压缩包", "*.py *.pyw *.zip"), ("所有文件", "*")]
     if file_type == "icon":
         return [("图标文件", "*.ico"), ("所有文件", "*")]
     if file_type == "json":

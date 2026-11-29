@@ -8,7 +8,7 @@ import sys
 import eel
 from eel import chrome, edge
 
-from . import __version__, config, dialogs, env_manager, depscan, packaging, utils
+from . import __version__, certificate, config, dialogs, env_manager, depscan, packaging, project, utils
 
 LOGGING_HANDLER_NAME = "pytoexe logging handler"
 
@@ -47,6 +47,25 @@ def __can_use_chrome():
 
 def __can_use_edge():
     return edge.find_path()
+
+
+
+def _enrich_analysis(analysis, installed):
+    """把“环境里是否已安装/版本”补充进分析结果，供界面表格展示。"""
+    import re as _re
+
+    for item in analysis.get("dependencies", []):
+        dist = (item.get("distribution") or "")
+        if not dist:
+            item["inEnv"] = False
+            item["envVersion"] = ""
+            continue
+        base = _re.split(r"[<>=!;\[]", dist)[0].strip().lower().replace("_", "-")
+        env_version = installed.get(base) or installed.get(base.replace("-", "_"))
+        item["inEnv"] = bool(env_version)
+        item["envVersion"] = env_version or ""
+    analysis["envPackages"] = len(installed)
+    return analysis
 
 
 @eel.expose
@@ -200,16 +219,7 @@ def analyse_dependencies(script_path, env_dir=None):
     env_dir = env_dir or config.DEFAULT_ENV_DIR
     installed = env_manager.pip_list(env_dir) if env_manager.env_exists(env_dir) else {}
     analysis = depscan.analyse_script(script_path, target_installed=installed)
-
-    for item in analysis["dependencies"]:
-        dist = (item.get("distribution") or "").lower()
-        if not dist:
-            item["inEnv"] = False
-            continue
-        base = dist.split("==")[0].replace("_", "-")
-        env_version = installed.get(base) or installed.get(base.replace("-", "_"))
-        item["inEnv"] = bool(env_version)
-        item["envVersion"] = env_version or ""
+    _enrich_analysis(analysis, installed)
 
     analysis["ok"] = True
     analysis["envDir"] = os.path.abspath(env_dir)
@@ -264,6 +274,7 @@ def package(command, non_pyinstaller_options):
         "properties": non_pyinstaller_options.get("properties") or {},
         "distribution": non_pyinstaller_options.get("distribution") or {},
         "certificate": non_pyinstaller_options.get("certificate") or {},
+        "project": non_pyinstaller_options.get("project") or {},
     }
 
     def on_stage(stage_name, detail):
@@ -294,6 +305,114 @@ def package(command, non_pyinstaller_options):
             error = result.get("error") or {}
             dialogs.message_box(error.get("title", "打包失败"), error.get("summary", "请查看日志"))
     return result
+
+
+def _work_dir(name: str) -> str:
+    base = getattr(config, "temporary_directory", "") or ""
+    root = os.path.join(base or os.path.join(os.path.expanduser("~"), ".pytoexe", "tmp"), "projects")
+    os.makedirs(root, exist_ok=True)
+    return os.path.join(root, name)
+
+
+@eel.expose
+def prepare_project(source_path, env_dir=None, base_python=None):
+    """选择脚本/压缩包后全自动：解压 → 建环境 → 扫描全部代码 → 安装依赖 → 复检。
+
+    返回 ready=True 才允许点击“开始打包”；未就绪时前端会禁用按钮并说明原因。
+    """
+    if not source_path:
+        return {"ok": False, "ready": False, "stage": "project", "message": "请先选择 .py 脚本或包含 main.py 的 .zip 压缩包。"}
+
+    env_dir = os.path.abspath(env_dir or config.DEFAULT_ENV_DIR)
+    base_python = base_python or sys.executable
+
+    def log(message):
+        send_message_to_ui_output(str(message) + "\n")
+
+    try:
+        project_info = project.prepare(source_path, _work_dir("current"))
+    except project.ProjectError as e:
+        return {"ok": False, "ready": False, "stage": "project", "message": str(e)}
+    except Exception as e:
+        return {"ok": False, "ready": False, "stage": "project", "message": "处理项目失败：{}".format(e)}
+
+    try:
+        env_manager.create_env(env_dir, base_python=base_python, log=log)
+        env_manager.ensure_pyinstaller(env_dir, log=log)
+    except Exception as e:
+        return {
+            "ok": False, "ready": False, "stage": "environment",
+            "message": "准备虚拟打包环境失败：{}".format(e),
+            "project": project_info, "environment": env_manager.status(env_dir),
+        }
+
+    try:
+        installed = env_manager.pip_list(env_dir)
+        analysis = depscan.analyse_project(project_info["root"], entry=project_info["entry"], target_installed=installed)
+        sync = {"installed": [], "reinstalled": [], "removed": [], "problems": []}
+        if analysis["requirements"]:
+            log("正在安装缺失依赖：{}".format("、".join(
+                (d.get("distribution") or d["module"]) for d in analysis["requirements"]
+            )))
+            sync = env_manager.sync_requirements(env_dir, analysis["requirements"], log=log)
+
+        installed = env_manager.pip_list(env_dir)
+        analysis = depscan.analyse_project(project_info["root"], entry=project_info["entry"], target_installed=installed)
+        _enrich_analysis(analysis, installed)
+
+        modules = [d["module"] for d in analysis["dependencies"] if (not d["local"]) and d["status"] in ("missing", "mismatch")]
+        module_check = env_manager.modules_available(env_dir, modules)
+        unresolved = [
+            d for d in analysis["dependencies"]
+            if (not d["local"]) and d["status"] in ("missing", "mismatch") and not module_check.get(d["module"], False)
+        ]
+
+        analysis["envDir"] = env_dir
+        analysis["envExists"] = True
+
+        ready = not unresolved and not (sync.get("problems") or [])
+        if ready:
+            message = "依赖已就绪，可以开始打包。"
+        elif unresolved:
+            message = "还有 {} 个依赖没有安装成功：{}".format(
+                len(unresolved), "、".join(d["module"] for d in unresolved)
+            )
+        else:
+            message = "依赖同步过程中出现问题：{}".format("；".join((sync.get("problems") or [])[:2]))
+
+        return {
+            "ok": True,
+            "ready": ready,
+            "stage": "ready" if ready else "dependencies",
+            "message": message,
+            "project": project_info,
+            "analysis": _enrich_analysis(analysis, installed),
+            "sync": sync,
+            "environment": env_manager.status(env_dir),
+        }
+    except Exception as e:
+        return {
+            "ok": False, "ready": False, "stage": "environment",
+            "message": "准备依赖失败：{}".format(e),
+            "project": project_info, "environment": env_manager.status(env_dir),
+        }
+
+
+@eel.expose
+def validate_certificate(path, password=""):
+    """界面即时校验证书格式；打包前还会做一次更严格的解析校验。"""
+    return certificate.describe(path, password, strict=False)
+
+
+@eel.expose
+def project_info(source_path):
+    """只解析项目来源，不创建环境（用于快速展示项目信息）。"""
+    try:
+        return {"ok": True, "project": project.prepare(source_path, _work_dir("current"))}
+    except project.ProjectError as e:
+        return {"ok": False, "message": str(e)}
+    except Exception as e:
+        return {"ok": False, "message": "处理项目失败：{}".format(e)}
 
 
 @eel.expose

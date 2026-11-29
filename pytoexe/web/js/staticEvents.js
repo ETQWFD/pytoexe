@@ -5,11 +5,12 @@
 const scriptLocationChange = async (event) => {
   colourInput(event.target, false, true, false);
   void updateCurrentCommandDisplay();
+  if (typeof scheduleProjectPrepare === 'function') scheduleProjectPrepare();
 };
 
 const scriptLocationSearch = async () => {
   const entryScriptNode = document.getElementById('entry-script');
-  const value = await askForFile('python');
+  const value = await askForFile('project');
   if (value !== null) {
     entryScriptNode.value = value;
     await scriptLocationChange({ target: entryScriptNode });
@@ -114,6 +115,15 @@ const packageScript = async () => {
     return;
   }
 
+  if (typeof envState !== 'undefined' && (!envState.ready || !envState.source)) {
+    await displayModal(
+      '依赖还没有就绪',
+      'pytoexe 会先把项目里的全部依赖装进虚拟环境，装好之前不能打包，否则产物一运行就会报错。\n请稍等自动准备完成，或点“重新扫描并安装依赖”。',
+      ['知道了']
+    );
+    return;
+  }
+
   const currentConfiguration = await getCurrentConfiguration();
   const entryScriptConfig = currentConfiguration.find((c) => c.optionDest === 'filenames');
   const entryScript = entryScriptConfig ? entryScriptConfig.value : '';
@@ -125,9 +135,13 @@ const packageScript = async () => {
 
   const nameConfig = currentConfiguration.find((c) => c.optionDest === 'name');
   const onefileConfig = currentConfiguration.find((c) => c.optionDest === 'onefile');
+  const fallbackName =
+    typeof envState !== 'undefined' && envState.project && envState.project.kind === 'archive'
+      ? envState.project.suggestedName || null
+      : null;
   const willOverwrite = await eel.will_packaging_overwrite_existing(
     entryScript,
-    nameConfig ? nameConfig.value : null,
+    (nameConfig && nameConfig.value) || fallbackName,
     onefileConfig ? onefileConfig.value : false,
     getNonPyinstallerConfiguration().outputDirectory
   )();
@@ -184,7 +198,11 @@ const setupEvents = () => {
   document.getElementById('open-output-folder-button').addEventListener('click', openOutputFolder);
 
   // 基础参数读取
-  configurationGetters.push(() => ['filenames', document.getElementById('entry-script').value]);
+  configurationGetters.push(() => [
+    'filenames',
+    (typeof envState !== 'undefined' && envState.project && envState.project.entry) ||
+      document.getElementById('entry-script').value,
+  ]);
   configurationGetters.push(() => [
     'onefile',
     document.getElementById('one-directory-button').classList.contains('unselected'),

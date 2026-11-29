@@ -51,6 +51,7 @@ const getNonPyinstallerConfiguration = () => {
     properties: typeof getPropertiesConfiguration === 'function' ? getPropertiesConfiguration() : {},
     distribution: typeof getDistributionConfiguration === 'function' ? getDistributionConfiguration() : {},
     certificate: typeof getCertificateConfiguration === 'function' ? getCertificateConfiguration() : {},
+    project: typeof envState !== 'undefined' && envState.project ? envState.project : {},
   };
 };
 

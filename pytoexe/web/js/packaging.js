@@ -24,7 +24,9 @@ const setPackagingState = (newState, result) => {
       outputBuffer = '';
       convertButtonNode.dataset.i18n = 'ui.button.convert';
       convertButtonNode.innerHTML = getTranslation('ui.button.convert');
-      convertButtonNode.disabled = false;
+      convertButtonNode.disabled = typeof envState === 'undefined' ? false : !envState.ready;
+      convertButtonNode.innerHTML =
+        typeof envState === 'undefined' || envState.ready ? getTranslation('ui.button.convert') : '等待依赖就绪…';
       openOutputButtonNode.classList.remove('show');
       commonIssueLinkNode.classList.remove('show');
       if (stageBar) stageBar.style.display = 'none';

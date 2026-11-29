@@ -21,6 +21,14 @@ let propertiesState = {
   distEnabled: true,
 };
 
+const certificateState = {
+  enabled: false,
+  path: '',
+  password: '',
+  valid: null,
+  message: '',
+};
+
 const setSwitch = (button, enabled) => {
   if (!button) return;
   if (enabled) {
@@ -64,15 +72,13 @@ const getPropertiesConfiguration = () => {
 };
 
 const getCertificateConfiguration = () => {
-  const value = (id) => {
-    const node = document.getElementById(id);
-    return node ? node.value.trim() : '';
-  };
+  const timestampNode = document.getElementById('cert-timestamp');
   return {
-    enabled: propertiesState.certEnabled,
-    path: value('cert-path'),
-    password: value('cert-password'),
-    timestamp: value('cert-timestamp') || 'http://timestamp.digicert.com',
+    enabled: certificateState.enabled,
+    path: certificateState.path,
+    password: certificateState.password,
+    // 时间戳可选：勾选启用但留空时不添加时间戳
+    timestamp: timestampNode ? timestampNode.value.trim() : '',
   };
 };
 
@@ -89,6 +95,65 @@ const getDistributionConfiguration = () => {
   };
 };
 
+const renderCertificateStatus = () => {
+  const node = document.getElementById('cert-status');
+  if (!node) return;
+  if (!certificateState.enabled) {
+    node.className = 'cert-status span-2';
+    node.innerText = '未启用证书签名。启用后必须上传有效的 .pfx / .p12 证书。';
+    return;
+  }
+  if (!certificateState.path) {
+    node.className = 'cert-status span-2 bad';
+    node.innerText = '⚠ 还没有选择证书文件。代码签名必须上传包含私钥的 .pfx / .p12。';
+    return;
+  }
+  if (certificateState.valid === false) {
+    node.className = 'cert-status span-2 bad';
+    node.innerText = '⚠ ' + (certificateState.message || '证书校验未通过。');
+    return;
+  }
+  if (certificateState.valid === true) {
+    node.className = 'cert-status span-2 ok';
+    node.innerText = '✓ ' + (certificateState.message || '证书格式正确。') + '（打包前还会再做一次严格校验）';
+    return;
+  }
+  node.className = 'cert-status span-2';
+  node.innerText = '正在校验证书…';
+  return;
+};
+
+const validateCertificate = async () => {
+  const pathNode = document.getElementById('cert-path');
+  const passwordNode = document.getElementById('cert-password');
+  certificateState.path = pathNode ? pathNode.value.trim() : '';
+  certificateState.password = passwordNode ? passwordNode.value : '';
+  certificateState.valid = null;
+  renderCertificateStatus();
+
+  if (!certificateState.enabled || !certificateState.path) {
+    if (typeof refreshBuildGate === 'function') refreshBuildGate();
+    return;
+  }
+
+  try {
+    const result = await eel.validate_certificate(certificateState.path, certificateState.password)();
+    certificateState.valid = Boolean(result && result.ok);
+    certificateState.message = (result && result.message) || '';
+  } catch (error) {
+    certificateState.valid = false;
+    certificateState.message = String(error);
+  }
+  renderCertificateStatus();
+  if (typeof refreshBuildGate === 'function') refreshBuildGate();
+};
+
+let _certTimer = null;
+const scheduleCertificateValidation = () => {
+  if (_certTimer) clearTimeout(_certTimer);
+  _certTimer = setTimeout(() => void validateCertificate(), 500);
+};
+
 const applyPropertiesConfiguration = (config) => {
   if (!config) return;
   propertiesState.enabled = Boolean(config.enabled);
@@ -101,12 +166,16 @@ const applyPropertiesConfiguration = (config) => {
   });
 
   if (config.certificate) {
-    propertiesState.certEnabled = Boolean(config.certificate.enabled);
-    setSwitch(document.getElementById('cert-enabled'), propertiesState.certEnabled);
-    setAreaDisabled(document.getElementById('cert-fields'), !propertiesState.certEnabled);
+    certificateState.enabled = Boolean(config.certificate.enabled);
+    propertiesState.certEnabled = certificateState.enabled;
+    setSwitch(document.getElementById('cert-enabled'), certificateState.enabled);
+    setAreaDisabled(document.getElementById('cert-fields'), !certificateState.enabled);
     if (config.certificate.path !== undefined) document.getElementById('cert-path').value = config.certificate.path;
     if (config.certificate.password !== undefined) document.getElementById('cert-password').value = config.certificate.password;
     if (config.certificate.timestamp !== undefined) document.getElementById('cert-timestamp').value = config.certificate.timestamp;
+    certificateState.path = document.getElementById('cert-path').value.trim();
+    certificateState.password = document.getElementById('cert-password').value;
+    void validateCertificate();
   }
 
   if (config.distribution) {
@@ -129,7 +198,9 @@ const setupPropertiesEvents = () => {
     // 首次启用时用脚本名做默认值，减少手工填写
     if (propertiesState.enabled) {
       const scriptPath = document.getElementById('entry-script').value;
-      const baseName = scriptPath ? scriptPath.split(/[/\\]/).pop().replace(/\.pyw?$/i, '') : '我的程序';
+      const baseName = scriptPath
+        ? scriptPath.split(/[/\\]/).pop().replace(/\.zip$/i, '').replace(/\.pyw?$/i, '')
+        : '我的程序';
       const productName = document.getElementById('prop-product-name');
       if (!productName.value) productName.value = baseName;
       const description = document.getElementById('prop-description');
@@ -152,15 +223,28 @@ const setupPropertiesEvents = () => {
 
   const certButton = document.getElementById('cert-enabled');
   certButton.addEventListener('click', () => {
-    propertiesState.certEnabled = !propertiesState.certEnabled;
-    setSwitch(certButton, propertiesState.certEnabled);
-    setAreaDisabled(document.getElementById('cert-fields'), !propertiesState.certEnabled);
+    certificateState.enabled = !certificateState.enabled;
+    propertiesState.certEnabled = certificateState.enabled;
+    setSwitch(certButton, certificateState.enabled);
+    setAreaDisabled(document.getElementById('cert-fields'), !certificateState.enabled);
+    if (certificateState.enabled) {
+      void validateCertificate();
+    } else {
+      renderCertificateStatus();
+      if (typeof refreshBuildGate === 'function') refreshBuildGate();
+    }
   });
 
   document.getElementById('cert-path-search').addEventListener('click', async () => {
     const path = await eel.ask_file('cert')();
-    if (path) document.getElementById('cert-path').value = path;
+    if (path) {
+      document.getElementById('cert-path').value = path;
+      await validateCertificate();
+    }
   });
+
+  document.getElementById('cert-path').addEventListener('input', scheduleCertificateValidation);
+  document.getElementById('cert-password').addEventListener('input', scheduleCertificateValidation);
 
   const distButton = document.getElementById('dist-enabled');
   distButton.addEventListener('click', () => {
@@ -168,4 +252,6 @@ const setupPropertiesEvents = () => {
     setSwitch(distButton, propertiesState.distEnabled);
     setAreaDisabled(document.getElementById('dist-fields'), !propertiesState.distEnabled);
   });
+
+  renderCertificateStatus();
 };

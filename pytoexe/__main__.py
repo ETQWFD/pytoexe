@@ -34,15 +34,22 @@ def _run_gui(args):
 
 def _run_cli(args):
     """命令行打包模式，便于自动化与 CI 使用。"""
-    from . import packaging
+    from . import packaging, project
 
     config.temporary_directory = tempfile.mkdtemp()
-    script = os.path.abspath(args.filename)
-    if not os.path.isfile(script):
-        print("错误：脚本不存在：{}".format(script), file=sys.stderr)
+    source = os.path.abspath(args.filename)
+    if not os.path.isfile(source):
+        print("错误：文件不存在：{}".format(source), file=sys.stderr)
         return 2
 
-    name = args.name or os.path.splitext(os.path.basename(script))[0]
+    try:
+        project_info = project.prepare(source, os.path.join(config.temporary_directory, "projects", "cli"))
+    except project.ProjectError as e:
+        print("项目无法打包：{}".format(e), file=sys.stderr)
+        return 2
+
+    script = project_info["entry"]
+    name = args.name or project_info.get("suggestedName") or os.path.splitext(os.path.basename(script))[0]
     parts = ["pyinstaller", "--noconfirm"]
     parts.append("--onefile" if args.onefile else "--onedir")
     parts.append("--windowed" if args.windowed else "--console")
@@ -53,6 +60,7 @@ def _run_cli(args):
     parts.append(script)
 
     options = {
+        "project": project_info,
         "outputDirectory": os.path.abspath(args.output_dir),
         "increaseRecursionLimit": False,
         "environment": {

@@ -13,6 +13,8 @@ from typing import Callable, Dict, List, Optional
 
 from . import __version__ as version
 from . import config, depscan, diagnostics, env_manager, exeinfo
+from . import certificate as certlib
+from . import project
 from .utils import human_size, sanitize_filename
 
 LogFn = Callable[[str], None]
@@ -154,22 +156,61 @@ def _log_to_file(lines: List[str], prefix: str = "build") -> str:
     return path
 
 
-def _build_env(env_dir: str, base_python: Optional[str], script: str, log: LogFn, stage: StageFn) -> Dict[str, object]:
-    """准备虚拟环境并同步依赖。"""
+def _build_env(
+    env_dir: str,
+    base_python: Optional[str],
+    script: str,
+    log: LogFn,
+    stage: StageFn,
+    project_info: Optional[Dict[str, object]] = None,
+) -> Dict[str, object]:
+    """准备虚拟环境、扫描整个项目并同步依赖（装缺失、纠正版本、清理冲突）。"""
+    project_info = project_info or {}
+    root = project_info.get("root") or os.path.dirname(script)
+    entry = project_info.get("entry") or script
+
     stage("environment", "正在准备虚拟打包环境")
     env_manager.create_env(env_dir, base_python=base_python, log=log)
 
     stage("pyinstaller", "正在检查 PyInstaller")
     pyinstaller_version = env_manager.ensure_pyinstaller(env_dir, log=log)
 
-    stage("analysis", "正在检测项目依赖")
+    stage("analysis", "正在扫描项目全部代码，检测依赖")
     target_packages = env_manager.pip_list(env_dir)
-    analysis = depscan.analyse_script(script, target_installed=target_packages)
+    analysis = depscan.analyse_project(root, entry=entry, target_installed=target_packages)
     third_party = [d for d in analysis["dependencies"] if not d["local"]]
-    log("检测到 {} 个第三方模块，其中 {} 个需要安装。".format(len(third_party), len(analysis["requirements"])))
+    scanned_files = set()
+    for dep in analysis["dependencies"]:
+        scanned_files.update(dep.get("files") or [])
+    log("扫描 {} 个 Python 文件，检测到 {} 个第三方模块，其中 {} 个需要安装。".format(
+        len(scanned_files), len(third_party), len(analysis["requirements"])
+    ))
 
-    stage("sync", "正在同步依赖（安装缺失 / 清理冲突）")
-    sync_result = env_manager.sync_requirements(env_dir, analysis["requirements"], log=log)
+    sync_result = {"installed": [], "reinstalled": [], "removed": [], "problems": []}
+    if analysis["requirements"]:
+        stage("sync", "正在同步依赖（安装缺失 / 清理冲突）")
+        sync_result = env_manager.sync_requirements(env_dir, analysis["requirements"], log=log)
+
+    # 安装完再扫一遍，确认没有遗漏
+    target_packages = env_manager.pip_list(env_dir)
+    analysis = depscan.analyse_project(root, entry=entry, target_installed=target_packages)
+
+    def _still_unresolved(current):
+        modules = [
+            d["module"]
+            for d in current["dependencies"]
+            if (not d["local"]) and d["status"] in ("missing", "mismatch")
+        ]
+        check = env_manager.modules_available(env_dir, modules)
+        return [d for d in current["dependencies"] if (not d["local"]) and d["status"] in ("missing", "mismatch") and not check.get(d["module"], False)], check
+
+    unresolved, module_check = _still_unresolved(analysis)
+    if unresolved:
+        log("仍有依赖未安装成功，再尝试同步一次：{}".format(", ".join(d["module"] for d in unresolved)))
+        sync_result = env_manager.sync_requirements(env_dir, analysis["requirements"], log=log)
+        target_packages = env_manager.pip_list(env_dir)
+        analysis = depscan.analyse_project(root, entry=entry, target_installed=target_packages)
+        unresolved, module_check = _still_unresolved(analysis)
 
     return {
         "path": os.path.abspath(env_dir),
@@ -177,6 +218,8 @@ def _build_env(env_dir: str, base_python: Optional[str], script: str, log: LogFn
         "pyinstaller": pyinstaller_version,
         "analysis": analysis,
         "sync": sync_result,
+        "moduleCheck": module_check,
+        "unresolved": unresolved,
     }
 
 
@@ -298,6 +341,7 @@ def package(
     environment_options = options.get("environment") or {}
     distribution_options = options.get("distribution") or {}
     certificate = options.get("certificate") or {}
+    project_info = options.get("project") or {}
 
     output_directory = os.path.abspath(options.get("outputDirectory") or "output")
     env_dir = os.path.abspath(environment_options.get("path") or config.DEFAULT_ENV_DIR)
@@ -313,10 +357,13 @@ def package(
         return _failure("没有提供有效的打包命令。", lines, "command")
 
     script = None
-    for candidate in reversed(args):
-        if candidate.endswith((".py", ".pyw", ".spec")):
-            script = candidate
-            break
+    if project_info.get("entry") and os.path.isfile(str(project_info["entry"])):
+        script = str(project_info["entry"])
+    if script is None:
+        for candidate in reversed(args):
+            if candidate.endswith((".py", ".pyw", ".spec")):
+                script = candidate
+                break
     if script is None or not os.path.isfile(script):
         diagnosis = {
             "ok": False,
@@ -341,14 +388,51 @@ def package(
     script = os.path.abspath(script)
     script_root = os.path.dirname(script)
     one_file = _has_flag(args, ("-F", "--onefile"))
-    name = _get_arg_value(args, ("-n", "--name"), os.path.splitext(os.path.basename(script))[0])
+    default_name = os.path.splitext(os.path.basename(script))[0]
+    name_from_args = _get_arg_value(args, ("-n", "--name"), None)
+    if name_from_args:
+        name = name_from_args
+    elif project_info.get("kind") == "archive" and project_info.get("archiveName"):
+        # 压缩包项目默认用压缩包名，而不是入口文件 main.py
+        name = sanitize_filename(str(project_info["archiveName"])) or default_name
+        args += ["--name", name]
+        log("压缩包项目默认使用压缩包名作为程序名：{}".format(name))
+    else:
+        name = default_name
+
+    # 1.5 证书严格校验（启用签名必须提供真实可用的 .pfx/.p12）
+    if certificate.get("enabled"):
+        cert_path = str(certificate.get("path") or "")
+        try:
+            cert_info = certlib.prepare_for_signing(cert_path, str(certificate.get("password") or ""))
+            log("证书校验通过：{}（有效期至 {}）".format(cert_info.get("commonName") or os.path.basename(cert_path), cert_info.get("notAfter") or "未知"))
+        except certlib.CertificateError as e:
+            diagnosis = {
+                "ok": False,
+                "exitCode": 2,
+                "title": "证书校验失败",
+                "summary": str(e),
+                "location": None,
+                "issues": [
+                    {
+                        "title": "代码签名证书不可用",
+                        "reason": str(e),
+                        "suggestion": "重新选择包含私钥的 .pfx/.p12 证书；密码错误时请填写正确密码。不需要签名可以关闭“打包完成后使用证书签名”。",
+                        "raw": cert_path,
+                    }
+                ],
+                "hint": "",
+                "raw": "",
+                "extra": "",
+            }
+            return _failure_with_diagnosis(diagnosis, lines)
 
     # 2. 打包环境
     env_info: Dict[str, object] = {}
     warnings: List[str] = []
     if use_venv:
         try:
-            env_info = _build_env(env_dir, base_python, script, log, stage)
+            env_info = _build_env(env_dir, base_python, script, log, stage, project_info=project_info)
         except Exception as e:
             return _failure_with_diagnosis(diagnostics.friendly_exception(e, "准备打包环境"), lines)
         python_exe = env_info["python"]
@@ -360,6 +444,36 @@ def package(
         missing = [d for d in analysis["dependencies"] if not d["local"] and d["status"] in ("missing", "unknown")]
         if missing:
             warnings.append("当前环境缺少模块：{}。建议切换到内置虚拟环境打包。".format(", ".join(m["module"] for m in missing)))
+
+    # 2.0 依赖闸门：依赖没有全部装进虚拟环境，就不允许打包
+    if use_venv:
+        unresolved = env_info.get("unresolved") or []
+        if unresolved:
+            issues = [
+                {
+                    "title": "依赖未安装：{}".format(d["module"]),
+                    "reason": "项目代码 import 了 {}，但虚拟环境里仍然找不到它，打包后运行必然报错。".format(d["module"]),
+                    "suggestion": "检查网络后重试；或手动执行：{} -m pip install {}。".format(
+                        env_manager.env_python(env_dir), d.get("distribution") or d["module"]
+                    ),
+                    "raw": "",
+                }
+                for d in unresolved
+            ]
+            diagnosis = {
+                "ok": False,
+                "exitCode": 2,
+                "title": "依赖不就绪，已停止打包",
+                "summary": "还有 {} 个依赖没有装进虚拟环境：{}".format(
+                    len(unresolved), "、".join(d["module"] for d in unresolved)
+                ),
+                "location": None,
+                "issues": issues,
+                "hint": "依赖缺失会导致打出来的程序一运行就报错，所以 pytoexe 会先拦住。",
+                "raw": "",
+                "extra": "",
+            }
+            return _failure_with_diagnosis(diagnosis, lines)
 
     # 3. 版本信息（Windows 资源）
     version_file = None
@@ -382,6 +496,19 @@ def package(
         "--noconfirm",
     ]
     final_args = list(args)
+
+    # 压缩包项目：自动带上项目资源文件与模块搜索路径
+    if project_info.get("kind") == "archive":
+        if not _has_flag(final_args, ("-p", "--paths")):
+            final_args += ["--paths", script_root]
+        data_files = list(project_info.get("dataFiles") or [])
+        if data_files:
+            for rel in data_files[:400]:
+                source = os.path.join(script_root, rel)
+                dest = os.path.dirname(rel).replace("\\", "/") or "."
+                final_args += ["--add-data", "{}{}{}".format(source, os.pathsep, dest)]
+            log("已自动附带 {} 个项目资源文件（程序里请用 sys._MEIPASS 读取）。".format(len(data_files[:400])))
+
     if version_file and not _has_flag(final_args, ("--version-file",)):
         final_args += ["--version-file", version_file]
     final_args += extra_args
@@ -417,7 +544,7 @@ def package(
             final_artifact if os.path.isfile(final_artifact) else artifact,
             certificate.get("path", ""),
             certificate.get("password", ""),
-            certificate.get("timestamp", "http://timestamp.digicert.com"),
+            certificate.get("timestamp") or "",
             properties.get("productName") or name,
             "https://github.com/ETQWFD/pytoexe",
         )
