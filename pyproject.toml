@@ -1,0 +1,66 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pytoexe-gui"
+version = "1.0.0"
+description = "把 Python 脚本打包成可执行程序的中文图形工具：内置虚拟打包环境、自动依赖检测与修复、程序属性/版权/证书签名、打包后分发，by ETC"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { file = "LICENSE" }
+authors = [{ name = "ETC", email = "et2416444244@outlook.com" }]
+keywords = ["pyinstaller", "exe", "gui", "packaging", "python", "中文"]
+classifiers = [
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.8",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
+  "Environment :: X11 Applications",
+  "Topic :: Software Development :: Build Tools",
+  "Natural Language :: Chinese (Simplified)",
+]
+dependencies = [
+  "Eel>=0.11.0,!=0.18.0",
+  "pyinstaller>=5.8.0",
+  "requests>=2.25.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/ETQWFD/pytoexe"
+Repository = "https://github.com/ETQWFD/pytoexe"
+"Bug Tracker" = "https://github.com/ETQWFD/pytoexe/issues"
+Changelog = "https://github.com/ETQWFD/pytoexe/blob/main/CHANGELOG.md"
+
+[project.scripts]
+pytoexe = "pytoexe.__main__:run"
+pytoexe-gui = "pytoexe.__main__:run"
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "build>=0.10", "twine>=4"]
+
+[tool.setuptools]
+packages = ["pytoexe"]
+include-package-data = true
+zip-safe = false
+
+[tool.setuptools.package-data]
+pytoexe = [
+  "web/index.html",
+  "web/favicon.ico",
+  "web/*.ttf",
+  "web/css/*.css",
+  "web/js/*.js",
+  "web/img/*.svg",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

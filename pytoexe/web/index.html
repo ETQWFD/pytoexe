@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>pytoexe - Python 一键打包工具</title>
+    <script>
+      // 供界面调用后端的占位声明
+      window.eel = window.eel || {};
+    </script>
+    <script type="text/javascript" src="/eel.js"></script>
+    <script type="text/javascript" src="/js/constants.js"></script>
+    <script type="text/javascript" src="/js/i18n.js"></script>
+    <script type="text/javascript" src="/js/utils.js"></script>
+    <script type="text/javascript" src="/js/modal.js"></script>
+    <script type="text/javascript" src="/js/initialise.js"></script>
+    <script type="text/javascript" src="/js/properties.js"></script>
+    <script type="text/javascript" src="/js/environment.js"></script>
+    <script type="text/javascript" src="/js/configuration.js"></script>
+    <script type="text/javascript" src="/js/staticEvents.js"></script>
+    <script type="text/javascript" src="/js/interface.js"></script>
+    <script type="text/javascript" src="/js/messages.js"></script>
+    <script type="text/javascript" src="/js/packaging.js"></script>
+    <script type="text/javascript" src="/js/importExport.js"></script>
+    <link rel="stylesheet" href="/css/general.css" />
+    <link rel="stylesheet" href="/css/main.css" />
+    <link rel="stylesheet" href="/css/modal.css" />
+    <link rel="stylesheet" href="/css/pytoexe.css" />
+  </head>
+
+  <body>
+    <div class="mid">
+      <div id="header">
+        <div class="title">
+          <img src="/favicon.ico" alt="pytoexe" />
+          <div class="title-text">
+            <h1>pytoexe</h1>
+            <small>Python 一键打包工具 · 全中文界面 · by ETC</small>
+          </div>
+        </div>
+        <div class="header-side">
+          <div class="extra-links">
+            <a id="about-link" href="javascript:void(0)">关于作者</a>
+            <a id="doc-link" href="javascript:void(0)">使用文档</a>
+          </div>
+          <div class="ui-config">
+            <span class="lang-label">简体中文</span>
+            <select id="language-selection" class="hidden-select">
+              <option value="zh">简体中文</option>
+            </select>
+            <span id="theme-toggle" title="切换深色 / 浅色主题">
+              <img src="img/sun.svg" id="on-dark-theme-button" style="display: none" />
+              <img src="img/moon.svg" id="on-light-theme-button" style="display: inline" />
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div id="warnings"></div>
+
+      <div>
+        <h2>脚本位置</h2>
+        <div class="filepath-browse-layout">
+          <input id="entry-script" placeholder="选择要打包的 .py 文件" required />
+          <button id="entry-script-search">浏览</button>
+        </div>
+        <p class="note">会以该脚本所在的文件夹为项目根目录，自动扫描并检测它依赖的所有第三方库。</p>
+      </div>
+
+      <div class="button-row">
+        <div class="half">
+          <h2>打包方式 <small>(单文件 / 单目录)</small></h2>
+          <div>
+            <button id="one-directory-button" class="large">单目录</button>
+            <button id="one-file-button" class="large">单文件</button>
+          </div>
+          <p class="note">单文件便于分发；单目录启动更快、体积更小。</p>
+        </div>
+        <div class="half">
+          <h2>控制台窗口 <small>(显示 / 隐藏)</small></h2>
+          <div>
+            <button id="console-based-button" class="large">显示控制台</button>
+            <button id="window-based-button" class="large">隐藏控制台（GUI）</button>
+          </div>
+          <p class="note">图形界面程序建议选择“隐藏控制台”。</p>
+        </div>
+      </div>
+
+      <!-- 图标 -->
+      <div id="section-icon">
+        <div class="header noselect" onclick="expandSection('icon')">
+          <img src="img/chevron-square-up.svg" alt="展开" />
+          <h2>程序图标 <small>(--icon)</small></h2>
+        </div>
+        <div class="content">
+          <div class="filepath-browse-layout">
+            <input id="icon-path" placeholder=".ico 图标文件" />
+            <button id="icon-path-search">浏览</button>
+          </div>
+          <div>
+            <span id="icon-invalid-warning" style="display: none">
+              ⚠️ 该文件不是有效的 .ico 图标
+            </span>
+          </div>
+          <p class="note">Windows 使用 .ico；macOS 使用 .icns。</p>
+        </div>
+      </div>
+
+      <!-- 附加文件 -->
+      <div id="section-additional-files">
+        <div class="header noselect" onclick="expandSection('additional-files')">
+          <img src="img/chevron-square-up.svg" alt="展开" />
+          <h2>附加文件 <small>(--add-data)</small></h2>
+        </div>
+        <div class="content">
+          <div id="datas-add-buttons">
+            <button id="additional-files-add-files-button">添加文件</button>
+            <button id="additional-files-add-folder">添加文件夹</button>
+            <button id="additional-files-add-blank">手动添加</button>
+          </div>
+          <div id="datas-list"></div>
+          <p id="onefileAdditionalFilesNote" class="note" style="display: none">
+            单文件模式下，程序运行时会把附加文件解压到临时目录，请用 sys._MEIPASS 读取，详见使用文档。
+          </p>
+          <p class="note">如果要把文件放到程序根目录，目标路径填写一个英文句点“.”。</p>
+        </div>
+      </div>
+
+      <!-- 程序属性与签名 -->
+      <div id="section-properties">
+        <div class="header noselect" onclick="expandSection('properties')">
+          <img src="img/chevron-square-up.svg" alt="展开" />
+          <h2>程序属性 · 版权 · 证书签名 <small>(Windows exe 资源)</small></h2>
+        </div>
+        <div class="content">
+          <div class="option-container switch">
+            <span>
+              启用程序属性（写入 exe 的“属性 → 详细信息”）
+              <span class="info_icon" title="勾选后会生成版本信息资源文件，打包时写入 exe 的产品名称、版权、公司、版本号等信息。"></span>
+            </span>
+            <button id="prop-enabled" class="unselected">启用</button>
+          </div>
+
+          <div id="prop-fields" class="fields-grid disabled-area">
+            <label>
+              <span>产品名称</span>
+              <input id="prop-product-name" placeholder="例如：我的工具箱" />
+            </label>
+            <label>
+              <span>文件描述</span>
+              <input id="prop-description" placeholder="例如：一款用于批量处理文件的工具" />
+            </label>
+            <label>
+              <span>公司 / 作者</span>
+              <input id="prop-company" placeholder="例如：ETC Studio" />
+            </label>
+            <label>
+              <span>版权信息</span>
+              <input id="prop-copyright" placeholder="例如：Copyright © 2026 ETC. All rights reserved." />
+            </label>
+            <label>
+              <span>产品版本</span>
+              <input id="prop-product-version" placeholder="1.0.0.0" />
+            </label>
+            <label>
+              <span>文件版本</span>
+              <input id="prop-file-version" placeholder="留空则与产品版本一致" />
+            </label>
+            <label>
+              <span>内部名称</span>
+              <input id="prop-internal-name" placeholder="留空则使用产品名称" />
+            </label>
+            <label>
+              <span>原始文件名</span>
+              <input id="prop-original-filename" placeholder="例如：MyTool.exe" />
+            </label>
+            <label>
+              <span>商标声明</span>
+              <input id="prop-trademarks" placeholder="例如：ETC™" />
+            </label>
+            <label>
+              <span>备注</span>
+              <input id="prop-comments" placeholder="可填写版本说明等" />
+            </label>
+          </div>
+
+          <h3>代码签名证书</h3>
+          <div class="option-container switch">
+            <span>
+              打包完成后使用证书签名
+              <span class="info_icon" title="Windows 使用 signtool，Linux/macOS 使用 osslsigncode；没有安装签名工具时会给出提示并跳过。"></span>
+            </span>
+            <button id="cert-enabled" class="unselected">启用</button>
+          </div>
+          <div id="cert-fields" class="fields-grid disabled-area">
+            <label class="span-2">
+              <span>证书文件（.pfx / .p12）</span>
+              <div class="filepath-browse-layout">
+                <input id="cert-path" placeholder="选择代码签名证书" />
+                <button id="cert-path-search">浏览</button>
+              </div>
+            </label>
+            <label>
+              <span>证书密码</span>
+              <input id="cert-password" type="password" placeholder="没有密码则留空" />
+            </label>
+            <label>
+              <span>时间戳服务器</span>
+              <input id="cert-timestamp" value="http://timestamp.digicert.com" />
+            </label>
+          </div>
+
+          <h3>打包后分发</h3>
+          <div class="option-container switch">
+            <span>自动生成可分发文件（压缩包 / 校验值 / 使用说明）</span>
+            <button id="dist-enabled" class="selected">启用</button>
+          </div>
+          <div id="dist-fields" class="checkbox-row">
+            <label><input type="checkbox" id="dist-zip" checked /> 生成 ZIP 压缩包</label>
+            <label><input type="checkbox" id="dist-sha256" checked /> 生成 SHA256 校验文件</label>
+            <label><input type="checkbox" id="dist-readme" checked /> 生成“使用说明.txt”</label>
+          </div>
+        </div>
+      </div>
+
+      <!-- 打包环境 -->
+      <div id="section-environment" data-expanded="">
+        <div class="header noselect" onclick="expandSection('environment')">
+          <img src="img/chevron-square-up.svg" alt="展开" />
+          <h2>内置虚拟打包环境 <small>隔离依赖 · 自动修复</small></h2>
+        </div>
+        <div class="content" style="display: block">
+          <div class="fields-grid">
+            <label>
+              <span>打包环境</span>
+              <select id="env-mode">
+                <option value="venv" selected>内置虚拟环境（推荐）</option>
+                <option value="current">当前 Python 环境</option>
+              </select>
+            </label>
+            <label>
+              <span>虚拟环境目录</span>
+              <div class="filepath-browse-layout">
+                <input id="env-dir" placeholder="默认 ~/.pytoexe/venv" />
+                <button id="env-dir-search">浏览</button>
+              </div>
+            </label>
+            <label>
+              <span>创建环境所用 Python</span>
+              <select id="env-python"></select>
+            </label>
+          </div>
+
+          <div class="button-row compact">
+            <button id="env-prepare">创建 / 修复环境</button>
+            <button id="env-detect">检测项目依赖</button>
+            <button id="env-refresh">刷新状态</button>
+            <button id="env-reset">重置环境</button>
+          </div>
+
+          <div id="env-status" class="status-box">正在读取环境状态…</div>
+
+          <div id="dep-panel" style="display: none">
+            <h3>依赖检测结果</h3>
+            <div id="dep-summary" class="dep-summary"></div>
+            <table class="dep-table">
+              <thead>
+                <tr>
+                  <th>导入名</th>
+                  <th>安装包</th>
+                  <th>当前版本</th>
+                  <th>环境内</th>
+                  <th>状态</th>
+                </tr>
+              </thead>
+              <tbody id="dep-table-body"></tbody>
+            </table>
+            <p class="note">
+              打包前会自动把缺失的依赖装进虚拟环境，并把版本不匹配、重复提供同一模块的包清理掉。
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 高级 -->
+      <div id="section-advanced">
+        <div class="header noselect" onclick="expandSection('advanced')">
+          <img src="img/chevron-square-up.svg" alt="展开" />
+          <h2>高级选项 <small>PyInstaller 全部参数（中文说明）</small></h2>
+        </div>
+        <div class="content"></div>
+      </div>
+
+      <!-- 设置 -->
+      <div id="section-settings">
+        <div class="header noselect" onclick="expandSection('settings')">
+          <img src="img/chevron-square-up.svg" alt="展开" />
+          <h2>设置</h2>
+        </div>
+        <div class="content">
+          <div>
+            <h3>pytoexe 专属选项</h3>
+            <div class="option-container input">
+              <span>
+                输出目录
+                <span class="info_icon" title="打包生成的程序会放到这个目录，不存在时会自动创建。"></span>
+              </span>
+              <div class="filepath-browse-layout">
+                <input id="output-directory" placeholder="输出目录" />
+                <button id="output-directory-search">浏览</button>
+              </div>
+            </div>
+            <div class="option-container switch">
+              <span>
+                提高递归上限
+                <span class="info_icon" title="遇到 RecursionError 时可尝试开启。"></span>
+              </span>
+              <button id="recursion-limit-switch" class="unselected">启用</button>
+            </div>
+          </div>
+          <div>
+            <h3>手动追加参数</h3>
+            <div class="option-container input">
+              <span>
+                手动参数
+                <span class="info_icon" title="会原样追加到 PyInstaller 命令末尾，适合高级用户。"></span>
+              </span>
+              <input id="raw-arguments" placeholder="例如：--hidden-import=xxx" />
+            </div>
+          </div>
+          <div>
+            <h3>配置导入 / 导出</h3>
+            <div class="button-wrapper">
+              <button id="configuration-import">从 JSON 导入配置</button>
+              <button id="configuration-export">导出配置到 JSON</button>
+              <button id="configuration-script-export">导出为命令行脚本</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="current-command">
+        <h2>当前命令</h2>
+        <textarea readonly></textarea>
+      </div>
+
+      <div id="build-stage" class="build-stage" style="display: none">
+        <div class="stage-line">
+          <span class="stage-dot"></span>
+          <span id="stage-text">准备中…</span>
+        </div>
+      </div>
+
+      <div id="output">
+        <h2>输出日志</h2>
+        <textarea readonly></textarea>
+      </div>
+
+      <div id="result-card" class="result-card" style="display: none"></div>
+
+      <div id="common-issue-link">
+        打包出问题？把弹窗里的中文诊断和日志发给作者，或在 GitHub 提 Issue。
+      </div>
+
+      <div id="package-button-wrapper">
+        <button id="package-button" class="primary-button">开始打包</button>
+        <button id="open-output-folder-button">打开输出目录</button>
+      </div>
+
+      <footer class="app-footer">
+        <span>pytoexe v<span id="footer-version">1.0.0</span> · by ETC · 基于 auto-py-to-exe (MIT) 二次开发</span>
+      </footer>
+    </div>
+
+    <div id="modal-area" class="modal-coverage modal-coverage-hidden"></div>
+    <div id="error-modal-area" class="modal-coverage modal-coverage-hidden"></div>
+
+    <div id="spinner-root" class="loading-spinner-wrapper">
+      <div>
+        <div class="loading-spinner"></div>
+        <span class="loading-label">正在初始化…</span>
+      </div>
+    </div>
+  </body>
+</html>
