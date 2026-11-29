@@ -86,6 +86,7 @@ const pyinstallerZh = {
   copy_metadata: { label: '复制包元数据', help: '复制发行包的元数据（dist-info），有些库运行时会读取版本信息。' },
   recursive_copy_metadata: { label: '递归复制元数据', help: '连同依赖包的元数据一起复制。' },
   splash: { label: '启动画面', help: '为程序加一个启动时的图片（仅 Windows/Linux）。' },
+  splash_center: { label: '启动画面居中', help: '让启动画面显示在屏幕中央。' },
   hookspath: { label: '额外 Hook 目录', help: '自定义 PyInstaller hook 的目录。' },
   runtime_hooks: { label: '运行时 Hook', help: '程序启动时执行的 Python 脚本，可在打包后的环境里做初始化。' },
   excludes: { label: '排除模块', help: '不打包的模块，可显著减小体积（例如 tkinter、test）。' },
