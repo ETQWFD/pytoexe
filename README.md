@@ -33,6 +33,14 @@ pytoexe 基于开源项目 [auto-py-to-exe](https://github.com/brentvollebregt/a
 
 ## 安装
 
+方式一（推荐，立即可用）：直接从 GitHub Release 安装
+
+```bash
+pip install https://github.com/ETQWFD/pytoexe/releases/download/v1.0.0/pytoexe_gui-1.0.0-py3-none-any.whl
+```
+
+方式二：PyPI 发布后（`pytoexe-gui`）
+
 ```bash
 pip install pytoexe-gui
 ```
