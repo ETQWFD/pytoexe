@@ -95,3 +95,23 @@ def get_warnings():
         warnings.append("当前 Python 版本为 {}，pytoexe 需要 Python 3.8 及以上版本。".format(sys.version.split()[0]))
 
     return warnings
+
+
+def ensure_console_encoding():
+    """避免中文在 CP1252/CP437 等控制台编码下抛出 UnicodeEncodeError。"""
+    for stream in (sys.stdout, sys.stderr):
+        encoding = getattr(stream, "encoding", None)
+        if not encoding:
+            continue
+        try:
+            "中文：测试".encode(encoding)
+            continue
+        except (UnicodeEncodeError, LookupError):
+            pass
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(errors="replace")
+        except Exception:
+            pass

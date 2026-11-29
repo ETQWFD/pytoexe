@@ -5,7 +5,7 @@ import shutil
 import sys
 import tempfile
 
-from . import __version__, config, validation
+from . import __version__, config, utils, validation
 
 
 def _run_gui(args):
@@ -124,6 +124,7 @@ def _run_doctor():
 
 
 def run():
+    utils.ensure_console_encoding()
     parser = argparse.ArgumentParser(prog="pytoexe", description="把 Python 脚本打包成可执行程序（by ETC）")
     parser.add_argument("filename", nargs="?", type=validation.argparse_file_exists, default=None, help="要打包的 Python 脚本")
     parser.add_argument("-db", "--default-browser", action="store_true", help="使用系统默认浏览器打开界面")
